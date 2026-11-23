@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Disc, RefreshCw, X, Minus, Plus } from "lucide-react";
+import { ArrowLeft, Disc, RefreshCw, X, Minus, Plus } from "lucide-react";
 import {
   checkSystemHealth,
   closeWindow,
@@ -8,7 +8,13 @@ import {
 } from "../lib/tauriClient";
 import { HealthStatus } from "../types/injector";
 
-export const Titlebar: React.FC = React.memo(function Titlebar() {
+interface TitlebarProps {
+  onReturnToLanding?: () => void;
+}
+
+export const Titlebar: React.FC<TitlebarProps> = React.memo(function Titlebar({
+  onReturnToLanding,
+}) {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -75,18 +81,31 @@ export const Titlebar: React.FC = React.memo(function Titlebar() {
             Studio
           </span>
         </div>
+
+        {onReturnToLanding && (
+          <button
+            type="button"
+            onClick={onReturnToLanding}
+            className="pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-[#8b949e] hover:text-[#f0f6fc] border border-white/10 hover:border-white/25 bg-white/[0.03] transition-colors whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-3 h-3" />
+            <span>Overview</span>
+          </button>
+        )}
       </div>
 
       {/* Right: macOS Status Capsules & Refresh Action */}
       <div className="flex items-center space-x-1.5 pointer-events-auto">
         <div
-          title={`Python ${health?.python_version || "3.11+"} (${
-            health?.in_venv ? "Virtual Env" : "System"
-          })`}
+          title={`Runtime ${health?.python_version || "Node 22"}`}
           className="flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.07] text-[11px] text-[#F5F5F7]/90 tabular-nums"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#34C759]" />
-          <span>Python {health?.python_version?.split(" ")[0] || "3.13"}</span>
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              health?.python_version === "Offline" ? "bg-[#FF3B30]" : "bg-[#34C759]"
+            }`}
+          />
+          <span>{health?.python_version || "Connecting…"}</span>
         </div>
 
         <div

@@ -74,6 +74,57 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Landing Page Editorial Typography & Smoked-CRT Surfaces (Scoped) */
+.landing-shell {
+  font-family:
+    "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  user-select: text;
+  letter-spacing: 0.005em;
+}
+
+.landing-shell .font-mono {
+  font-family:
+    "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, monospace;
+}
+
+.landing-shell a {
+  text-decoration: none;
+}
+
+.landing-shell a.landing-nav-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.landing-shell code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.landing-headline {
+  font-family:
+    "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.landing-surface {
+  position: relative;
+  background-color: var(--color-surface-primary);
+  background-image: var(--pattern-ascii-dither);
+  background-size: 4px 4px;
+  border: 1px solid var(--color-border-primary);
+  border-radius: 2px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
 /* ASCII Frosted Glass Surfaces with Dither Matrix & Corner Reticles */
 .glass-panel {
   position: relative;
@@ -155,6 +206,7 @@ body {
 
 /* UI-SDK ASCII Block Switch [■ ] -> [ ■] */
 [data-slot="switch"] {
+  box-sizing: border-box;
   width: 40px;
   height: 22px;
   border-radius: 2px;
@@ -163,6 +215,8 @@ body {
   padding: 2px;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
   transition:
     background-color 160ms var(--ease-spring),
     border-color 160ms var(--ease-spring),
@@ -187,6 +241,7 @@ body {
 [data-slot="switch-thumb"] {
   width: 16px;
   height: 16px;
+  margin-inline-start: 0;
   border-radius: 1px;
   background-color: var(--color-text-secondary);
   box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.6);
@@ -197,6 +252,7 @@ body {
 }
 
 [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
+  margin-inline-start: 0;
   transform: translateX(18px);
   background-color: #3fb950;
 }

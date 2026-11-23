@@ -17,6 +17,9 @@ import { InspectDrawer } from "./components/InspectDrawer";
 import { InjectView } from "./components/InjectView";
 import { ConvertView } from "./components/ConvertView";
 import { SettingsModal } from "./components/SettingsModal";
+import { FolderPickerModal } from "./components/FolderPickerModal";
+import { LandingPage } from "./components/LandingPage";
+import { shouldAutostartStudio } from "./data/landingData";
 import {
   ConvertItemResult,
   InjectItemResult,
@@ -27,6 +30,7 @@ import {
   onInjectorProgress,
   pickAudioFiles,
   pickLibraryFolder,
+  registerFolderPicker,
   runConvert,
   runInject,
   runInspect,
@@ -43,6 +47,12 @@ interface AppleToast {
 const MAX_INSPECT_CACHE = 50;
 
 export const App: React.FC = () => {
+  const [viewMode, setViewMode] = useState<"landing" | "studio">(() =>
+    typeof window !== "undefined" &&
+    shouldAutostartStudio(window.location.search, window.location.hash)
+      ? "studio"
+      : "landing"
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>("scan");
   const [scannedItems, setScannedItems] = useState<ScanItem[]>([]);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
@@ -58,9 +68,35 @@ export const App: React.FC = () => {
   const [injectResults, setInjectResults] = useState<InjectItemResult[]>([]);
   const [convertResults, setConvertResults] = useState<ConvertItemResult[]>([]);
   const [toast, setToast] = useState<AppleToast | null>(null);
+  const [folderPickerState, setFolderPickerState] = useState<{
+    open: boolean;
+    title: string;
+    confirmLabel: string;
+    resolve: ((value: string | null) => void) | null;
+  }>({
+    open: false,
+    title: "Select Library Folder",
+    confirmLabel: "Scan Folder",
+    resolve: null,
+  });
 
   // Bounded LRU cache for full inspect payloads (prevents unbounded memory growth)
   const inspectCache = useRef<Map<string, ScanItem>>(new Map());
+
+  useEffect(() => {
+    registerFolderPicker(
+      (options) =>
+        new Promise<string | null>((resolve) => {
+          setFolderPickerState({
+            open: true,
+            title: options?.title || "Select Library Folder",
+            confirmLabel: options?.confirmLabel || "Scan Folder",
+            resolve,
+          });
+        })
+    );
+    return () => registerFolderPicker(null);
+  }, []);
 
   const cacheInspectItem = useCallback((path: string, item: ScanItem) => {
     if (inspectCache.current.size >= MAX_INSPECT_CACHE) {
@@ -156,7 +192,11 @@ export const App: React.FC = () => {
   }, [activeTab, inspectedItem, scannedItems, selectedPaths, handleInspect]);
 
   const handlePathsSelected = useCallback(
-    async (paths: string[], append: boolean = false) => {
+    async (
+      paths: string[],
+      append: boolean = false,
+      targetTab: ActiveTab = "scan"
+    ) => {
       if (!paths || paths.length === 0) return;
       setIsScanning(true);
       try {
@@ -172,7 +212,7 @@ export const App: React.FC = () => {
           }
           return Array.from(existingMap.values());
         });
-        setActiveTab("scan");
+        setActiveTab(targetTab);
 
         showToast(
           "success",
@@ -197,6 +237,22 @@ export const App: React.FC = () => {
     },
     [recursiveScan, showToast]
   );
+
+  const handleLaunchStudio = useCallback(
+    (options?: { tab?: ActiveTab; loadDemo?: boolean }) => {
+      const nextTab = options?.tab ?? "scan";
+      setViewMode("studio");
+      setActiveTab(nextTab);
+      if (options?.loadDemo && scannedItems.length === 0) {
+        void handlePathsSelected(["demo-library"], false, nextTab);
+      }
+    },
+    [handlePathsSelected, scannedItems.length]
+  );
+
+  const handleReturnToLanding = useCallback(() => {
+    setViewMode("landing");
+  }, []);
 
   const handleToggleSelect = useCallback((path: string) => {
     setSelectedPaths((prev) => {
@@ -275,6 +331,7 @@ export const App: React.FC = () => {
       );
 
       if (scannedItems.length > 0) {
+        inspectCache.current.clear();
         const convertedMap = new Map<string, string>();
         for (const item of res.items) {
           if (item.file && item.file.toLowerCase().endsWith(".flac")) {
@@ -344,6 +401,7 @@ export const App: React.FC = () => {
       );
 
       if (scannedItems.length > 0) {
+        inspectCache.current.clear();
         const conversionMap = new Map<string, string>();
         for (const c of res.items) {
           if (c.source && c.destination) {
@@ -436,6 +494,16 @@ export const App: React.FC = () => {
     },
   };
 
+  if (viewMode === "landing") {
+    return (
+      <LandingPage
+        onLaunchStudio={handleLaunchStudio}
+        hasActiveSession={scannedItems.length > 0}
+        scannedCount={scannedItems.length}
+      />
+    );
+  }
+
   return (
     <div className="relative flex flex-col h-screen w-screen overflow-hidden bg-[#000000] text-[#F5F5F7] antialiased">
       {/* Optimized Ambient Artwork Atmosphere */}
@@ -455,31 +523,33 @@ export const App: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.96 }}
             transition={{ type: "spring", duration: 0.3, bounce: 0 }}
-            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex items-center space-x-3 px-4 py-2.5 rounded-2xl glass-panel shadow-2xl min-w-[320px] max-w-md border border-white/10"
+            className="fixed top-14 left-1/2 -translate-x-1/2 z-[60] min-w-[320px] max-w-md pointer-events-auto"
           >
-            {toast.type === "error" ? (
-              <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-[#34C759] shrink-0" />
-            )}
-            <div className="flex-1 text-xs">
-              <div className="font-semibold text-[#FFFFFF]">{toast.title}</div>
-              <div className="text-[#8E8E93] truncate">{toast.message}</div>
+            <div className="flex items-center space-x-3 px-4 py-2.5 rounded-2xl glass-panel shadow-2xl border border-white/10">
+              {toast.type === "error" ? (
+                <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-[#34C759] shrink-0" />
+              )}
+              <div className="flex-1 min-w-0 text-xs">
+                <div className="font-semibold text-[#FFFFFF]">{toast.title}</div>
+                <div className="text-[#8E8E93] truncate">{toast.message}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="p-1 rounded-md text-[#8E8E93] hover:text-[#FFFFFF] hover:bg-white/10 transition-colors"
+                title="Dismiss notification"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="p-1 rounded-md text-[#8E8E93] hover:text-[#FFFFFF] hover:bg-white/10 transition-colors"
-              title="Dismiss notification"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Frameless Toolbar */}
-      <Titlebar />
+      <Titlebar onReturnToLanding={handleReturnToLanding} />
 
       {/* Main Split View Workspace */}
       <div className="flex flex-1 overflow-hidden relative z-10">
@@ -644,6 +714,23 @@ export const App: React.FC = () => {
         onInject={(item) => {
           handleCloseInspect();
           handleInjectSingle(item);
+        }}
+      />
+
+      {/* In-App Workspace Folder Picker Modal */}
+      <FolderPickerModal
+        open={folderPickerState.open}
+        title={folderPickerState.title}
+        confirmLabel={folderPickerState.confirmLabel}
+        onSelect={(folderPath) => {
+          const resolveFn = folderPickerState.resolve;
+          setFolderPickerState((prev) => ({ ...prev, open: false, resolve: null }));
+          resolveFn?.(folderPath);
+        }}
+        onClose={() => {
+          const resolveFn = folderPickerState.resolve;
+          setFolderPickerState((prev) => ({ ...prev, open: false, resolve: null }));
+          resolveFn?.(null);
         }}
       />
     </div>

@@ -1,5 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen, UnlistenFn } from "@tauri-apps/api/event";
 import {
   ConvertResponse,
   EnvSettings,
@@ -11,12 +9,26 @@ import {
   ScanResponse,
 } from "../types/injector";
 
-// Detect if running inside a Tauri WebView window
-export const isTauriEnvironment = (): boolean => {
-  return typeof window !== "undefined" && Boolean((window as any).__TAURI_INTERNALS__);
-};
+export type UnlistenFn = () => void;
 
-// WebSocket RPC Bridge for Web Browser clients
+export interface BrowseResult {
+  current: string;
+  parent: string | null;
+  directories: string[];
+  files: string[];
+  workspaceRoot: string;
+}
+
+export interface LibraryPreset {
+  label: string;
+  description: string;
+  path: string;
+}
+
+// Always runs in browser mode inside AI Studio
+export const isTauriEnvironment = (): boolean => false;
+
+// Same-origin WebSocket RPC bridge multiplexed on port 3000 (/ws)
 let socket: WebSocket | null = null;
 let socketPromise: Promise<WebSocket> | null = null;
 const pendingRequests = new Map<
@@ -24,6 +36,12 @@ const pendingRequests = new Map<
   { resolve: (val: any) => void; reject: (err: any) => void }
 >();
 const progressListeners = new Set<(event: ProgressEvent) => void>();
+
+const buildWsUrl = (): string => {
+  if (typeof window === "undefined") return "ws://127.0.0.1:3000/ws";
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/ws`;
+};
 
 const getWebSocket = (): Promise<WebSocket> => {
   if (socket && socket.readyState === WebSocket.OPEN) {
@@ -34,8 +52,7 @@ const getWebSocket = (): Promise<WebSocket> => {
   }
 
   socketPromise = new Promise((resolve, reject) => {
-    const wsUrl = "ws://127.0.0.1:8765";
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocket(buildWsUrl());
 
     ws.onopen = () => {
       socket = ws;
@@ -70,45 +87,44 @@ const getWebSocket = (): Promise<WebSocket> => {
     ws.onerror = (err) => {
       socket = null;
       socketPromise = null;
-      console.warn("WebSocket connection error. Ensure the backend server is running (`flac-meta-injector serve`).", err);
       reject(err);
     };
 
     ws.onclose = () => {
       socket = null;
       socketPromise = null;
+      for (const { reject: reqReject } of pendingRequests.values()) {
+        reqReject(new Error("WebSocket connection closed"));
+      }
+      pendingRequests.clear();
     };
   });
 
   return socketPromise;
 };
 
-// Universal Command Invoker
-async function executeCommand<T>(action: string, params: Record<string, any> = {}): Promise<T> {
-  if (isTauriEnvironment()) {
-    return await invoke<T>(action, params);
-  }
-
-  try {
-    const ws = await getWebSocket();
-    const id = Math.random().toString(36).substring(2, 10);
-    return await new Promise<T>((resolve, reject) => {
-      pendingRequests.set(id, { resolve, reject });
-      ws.send(JSON.stringify({ id, action, params }));
-    });
-  } catch (err) {
-    console.error(`WebSocket RPC failed for action '${action}':`, err);
-    throw err;
-  }
+async function executeCommand<T>(
+  action: string,
+  params: Record<string, any> = {}
+): Promise<T> {
+  const ws = await getWebSocket();
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return await new Promise<T>((resolve, reject) => {
+    pendingRequests.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, action, params }));
+  });
 }
 
 export const checkSystemHealth = async (): Promise<HealthStatus> => {
-  if (isTauriEnvironment()) {
-    return await invoke<HealthStatus>("check_system_health");
-  }
   try {
     return await executeCommand<HealthStatus>("check_system_health");
   } catch {
+    try {
+      const res = await fetch("/api/health");
+      if (res.ok) return (await res.json()) as HealthStatus;
+    } catch {
+      // Fallback offline status
+    }
     return {
       python_version: "Offline",
       in_venv: false,
@@ -196,38 +212,57 @@ export const getSettings = async (): Promise<EnvSettings> => {
   return await executeCommand<EnvSettings>("get_settings");
 };
 
-export const saveSettings = async (settings: Partial<EnvSettings>): Promise<EnvSettings> => {
+export const saveSettings = async (
+  settings: Partial<EnvSettings>
+): Promise<EnvSettings> => {
   return await executeCommand<EnvSettings>("save_settings", { settings });
 };
 
-export const minimizeWindow = async (): Promise<void> => {
-  if (isTauriEnvironment()) {
-    await invoke("minimize_window");
+export const browseFilesystem = async (targetPath?: string): Promise<BrowseResult> => {
+  const query = targetPath ? `?path=${encodeURIComponent(targetPath)}` : "";
+  const res = await fetch(`/api/browse${query}`);
+  if (!res.ok) {
+    throw new Error("Failed to browse workspace directory");
   }
+  return (await res.json()) as BrowseResult;
 };
 
-export const maximizeWindow = async (): Promise<void> => {
-  if (isTauriEnvironment()) {
-    await invoke("maximize_window");
+export const fetchLibraryPresets = async (): Promise<{
+  presets: LibraryPreset[];
+  workspaceRoot: string;
+}> => {
+  const res = await fetch("/api/presets");
+  if (!res.ok) {
+    return { presets: [], workspaceRoot: "" };
   }
+  return (await res.json()) as { presets: LibraryPreset[]; workspaceRoot: string };
 };
 
-export const closeWindow = async (): Promise<void> => {
-  if (isTauriEnvironment()) {
-    await invoke("close_window");
+export const uploadAudioFiles = async (files: FileList | File[]): Promise<string[]> => {
+  const formData = new FormData();
+  const list = Array.from(files);
+  for (const file of list) {
+    formData.append("files", file, file.name);
   }
+  const res = await fetch("/api/upload", {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    throw new Error("Failed to upload audio files");
+  }
+  const data = (await res.json()) as { paths?: string[] };
+  return data.paths || [];
 };
+
+// No-op window controls in browser mode
+export const minimizeWindow = async (): Promise<void> => {};
+export const maximizeWindow = async (): Promise<void> => {};
+export const closeWindow = async (): Promise<void> => {};
 
 export const onInjectorProgress = async (
   callback: (event: ProgressEvent) => void
 ): Promise<UnlistenFn> => {
-  if (isTauriEnvironment()) {
-    return await listen<ProgressEvent>("injector-progress", (event) => {
-      callback(event.payload);
-    });
-  }
-
-  // Web WebSocket progress listener
   progressListeners.add(callback);
   getWebSocket().catch(() => {});
   return () => {
@@ -235,72 +270,63 @@ export const onInjectorProgress = async (
   };
 };
 
+// Trigger browser native file input and upload chosen files to the backend workspace
 export const pickAudioFiles = async (): Promise<string[]> => {
-  if (isTauriEnvironment()) {
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({
-        multiple: true,
-        directory: false,
-        filters: [
-          {
-            name: "Supported Audio Files",
-            extensions: ["flac", "mp3", "wav", "wave", "aiff", "aif"],
-          },
-        ],
-      });
-      if (!selected) return [];
-      return Array.isArray(selected) ? selected : [selected];
-    } catch (err) {
-      console.warn("Plugin dialog open error, fallback to invoke:", err);
-      try {
-        const res = await invoke<string[]>("pick_audio_files");
-        return res || [];
-      } catch (invokeErr) {
-        console.error("invoke pick_audio_files error:", invokeErr);
-        return [];
-      }
-    }
-  }
+  return new Promise<string[]>((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.accept = ".flac,.mp3,.wav,.wave,.aiff,.aif";
+    input.style.display = "none";
+    document.body.appendChild(input);
 
-  // Web browser fallback
-  const input = window.prompt(
-    "Enter audio file path(s) on host machine (comma-separated):",
-    "tests/fixtures/sample.flac"
-  );
-  if (!input || !input.trim()) return [];
-  return input
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+    const cleanup = () => {
+      if (input.parentNode) input.parentNode.removeChild(input);
+    };
+
+    input.onchange = async () => {
+      try {
+        if (input.files && input.files.length > 0) {
+          const uploadedPaths = await uploadAudioFiles(input.files);
+          resolve(uploadedPaths);
+        } else {
+          resolve([]);
+        }
+      } catch (err) {
+        console.error("File upload failed:", err);
+        resolve([]);
+      } finally {
+        cleanup();
+      }
+    };
+
+    input.oncancel = () => {
+      cleanup();
+      resolve([]);
+    };
+
+    input.click();
+  });
 };
 
-export const pickLibraryFolder = async (): Promise<string | null> => {
-  if (isTauriEnvironment()) {
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({
-        directory: true,
-        multiple: false,
-      });
-      if (!selected) return null;
-      return typeof selected === "string" ? selected : null;
-    } catch (err) {
-      console.warn("Plugin dialog open folder error, fallback to invoke:", err);
-      try {
-        const res = await invoke<string | null>("pick_library_folder");
-        return res || null;
-      } catch (invokeErr) {
-        console.error("invoke pick_library_folder error:", invokeErr);
-        return null;
-      }
-    }
-  }
+// Folder picker callback registered by App's FolderPickerModal (avoids window.prompt in iframes)
+type FolderPickerRequester = (options?: {
+  title?: string;
+  confirmLabel?: string;
+}) => Promise<string | null>;
 
-  // Web browser fallback
-  const folder = window.prompt(
-    "Enter library folder path on host machine (e.g. tests/fixtures or C:\\Music):",
-    "tests/fixtures"
-  );
-  return folder && folder.trim() ? folder.trim() : null;
+let folderPickerRequester: FolderPickerRequester | null = null;
+
+export const registerFolderPicker = (requester: FolderPickerRequester | null) => {
+  folderPickerRequester = requester;
+};
+
+export const pickLibraryFolder = async (options?: {
+  title?: string;
+  confirmLabel?: string;
+}): Promise<string | null> => {
+  if (folderPickerRequester) {
+    return await folderPickerRequester(options);
+  }
+  return "demo-library";
 };

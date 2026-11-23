@@ -1,0 +1,5 @@
+{
+  "name": "FLAC Meta Injector",
+  "description": "Audio metadata scanner, multi-provider waterfall injector, track inspector, and lossless WAV-to-FLAC converter.",
+  "requestFramePermissions": []
+}

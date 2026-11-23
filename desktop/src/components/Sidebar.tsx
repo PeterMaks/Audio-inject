@@ -139,14 +139,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({
 
       {/* Concentric Engine Specs Card */}
       <div className="p-3 rounded-xl surface-elevated space-y-1.5">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="text-[#8E8E93]">Audio engine</span>
-          <span className="text-[#FFFFFF] font-medium">Bit-perfect PCM</span>
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <span className="text-[#8E8E93] shrink-0">Audio engine</span>
+          <span className="text-[#FFFFFF] font-medium truncate">Bit-perfect PCM</span>
         </div>
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="text-[#8E8E93]">Artwork master</span>
-          <span className="text-[#FFFFFF] font-medium tabular-nums">
-            3000 × 3000 px
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <span className="text-[#8E8E93] shrink-0">Artwork master</span>
+          <span className="text-[#FFFFFF] font-medium tabular-nums truncate">
+            3000×3000 px
           </span>
         </div>
       </div>

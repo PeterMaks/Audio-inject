@@ -136,9 +136,6 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Split multi-artist strings/lists into distinct artists while preserving compound band names.
- */
 export function splitArtists(raw: string | string[] | null | undefined): string[] {
   if (!raw) return [];
 
@@ -203,12 +200,6 @@ export function splitArtists(raw: string | string[] | null | undefined): string[
   return deduped;
 }
 
-/**
- * Canonical album resolution:
- * 1. Real album name if not placeholder or single marker
- * 2. "{title} - Single" if single or album missing/placeholder while title exists
- * 3. "Unknown Album" fallback
- */
 export function resolveAlbumName(
   album: string | null | undefined,
   title?: string | null,
@@ -287,9 +278,6 @@ function inferAlbumFromParent(filePath: string, result: FilenameHints): void {
   }
 }
 
-/**
- * Parse candidate track metadata from filename and directory hierarchy.
- */
 export function parseFilenameMetadata(filePath: string): FilenameHints {
   const parsed = path.parse(filePath);
   const stem = parsed.name.trim();
@@ -302,7 +290,6 @@ export function parseFilenameMetadata(filePath: string): FilenameHints {
     track_number: null,
   };
 
-  // 1. Pattern: "01 - Artist - Title" or "01. Artist - Title"
   let match = cleanedStem.match(/^(\d{1,3})[\s.\-_]+([^-]+)-([^-]+)$/);
   if (match) {
     result.track_number = match[1].replace(/^0+/, "") || "1";
@@ -312,7 +299,6 @@ export function parseFilenameMetadata(filePath: string): FilenameHints {
     return result;
   }
 
-  // 2. Pattern: "Artist - Title" or "01 - Title"
   match = cleanedStem.match(/^([^-]+)-([^-]+)$/);
   if (match) {
     const first = match[1].trim();
@@ -328,7 +314,6 @@ export function parseFilenameMetadata(filePath: string): FilenameHints {
     return result;
   }
 
-  // 3. Pattern: "01. Title" or "01 Title"
   match = cleanedStem.match(/^(\d{1,3})[\s.\-_]+(.*)$/);
   if (match) {
     result.track_number = match[1].replace(/^0+/, "") || "1";
@@ -337,7 +322,6 @@ export function parseFilenameMetadata(filePath: string): FilenameHints {
     return result;
   }
 
-  // 4. Fallback: stem is title
   result.title = cleanedStem;
   inferAlbumFromParent(filePath, result);
   return result;
@@ -351,9 +335,6 @@ function normalizeTokens(input: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * Compute Levenshtein similarity ratio (0..100) matching RapidFuzz Indel/ratio behavior.
- */
 export function levenshteinRatio(a: string, b: string): number {
   if (a === b) return 100;
   if (!a.length || !b.length) return 0;
@@ -494,7 +475,7 @@ export function calculateConfidence(
 
   const candidateDur = candidate.duration_seconds ?? hints.candidate_duration ?? hints.duration;
   if (candidateDur && fileDuration > 15) {
-    // Only enforce duration penalty on full-length tracks (>15s) so short demo clips match cleanly
+    // Skip duration penalty on clips under 15s.
     const delta = Math.abs(Number(fileDuration) - Number(candidateDur));
     if (delta <= 3.0) {
       baseScore = Math.min(1.0, baseScore + 0.05);

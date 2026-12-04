@@ -1,5 +1,3 @@
-"""Windows headless subprocess patching to eliminate console window popups (conhost.exe)."""
-
 from __future__ import annotations
 
 import subprocess
@@ -8,11 +6,6 @@ from typing import Any
 
 
 def install_windows_headless_subprocess_patch() -> None:
-    """
-    Globally patch subprocess.Popen on Windows so that ALL child binaries
-    (including fpcalc.exe spawned inside third-party pyacoustid and ffmpeg.exe)
-    always run with CREATE_NO_WINDOW (0x08000000) and SW_HIDE.
-    """
     if sys.platform != "win32":
         return
 
@@ -41,7 +34,6 @@ def install_windows_headless_subprocess_patch() -> None:
 
 
 def get_windows_headless_kwargs() -> dict[str, Any]:
-    """Return creationflags & startupinfo for headless subprocess execution on Windows."""
     if sys.platform != "win32":
         return {}
     si = subprocess.STARTUPINFO()
@@ -53,5 +45,5 @@ def get_windows_headless_kwargs() -> dict[str, Any]:
     }
 
 
-# Execute immediately on import
+# Prevents Windows console window popups from child processes.
 install_windows_headless_subprocess_patch()

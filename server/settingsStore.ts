@@ -46,7 +46,6 @@ function parseEnvFile(envPath: string): Record<string, string> {
       if (key) result[key] = val;
     }
   } catch {
-    // Ignore unreadable .env
   }
   return result;
 }
@@ -105,13 +104,11 @@ export function saveEnvSettings(
         : currentSettings.REQUEST_TIMEOUT,
   };
 
-  // Persist non-secret engine settings and configured keys to local .env inside ephemeral container
   try {
     const envPath = path.join(workspaceRoot, ".env");
     const lines = Object.entries(currentSettings).map(([k, v]) => `${k}=${v ?? ""}`);
     fs.writeFileSync(envPath, `${lines.join("\n")}\n`, "utf-8");
   } catch {
-    // Keep in-memory settings even if disk write is unavailable
   }
 
   return getEnvSettings();

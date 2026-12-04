@@ -1,5 +1,3 @@
-"""Deezer Public API provider for ISRC, BPM, explicit rating, and cover art."""
-
 from typing import Any
 
 from flac_injector.models import TrackMetadata
@@ -7,24 +5,20 @@ from flac_injector.providers.base import BaseMetadataProvider
 
 
 class DeezerProvider(BaseMetadataProvider):
-    """Zero-authentication Deezer API provider for musical attributes (BPM, explicit)."""
-
     name: str = "deezer"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.rate_limit_delay = 0.25  # Polite rate limit for Deezer API
+        self.rate_limit_delay = 0.25
 
     async def lookup_by_fingerprint(
         self,
         fingerprint: str,
         duration: float,
     ) -> list[TrackMetadata]:
-        """AcoustID is not supported directly by Deezer; returns empty list."""
         return []
 
     async def lookup_by_isrc(self, isrc: str) -> list[TrackMetadata]:
-        """Look up track by exact ISRC identifier on Deezer."""
         url = f"https://api.deezer.com/track/isrc:{isrc}"
         try:
             resp = await self.request("GET", url)
@@ -44,7 +38,6 @@ class DeezerProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        """Search Deezer catalog by track title and artist name."""
         query_parts = [f'track:"{title}"']
         if artist:
             query_parts.append(f'artist:"{artist}"')
@@ -64,7 +57,6 @@ class DeezerProvider(BaseMetadataProvider):
             results: list[TrackMetadata] = []
             for item in items:
                 track_id = item.get("id")
-                # Attempt to fetch full track details for BPM and complete info
                 track_data = await self._fetch_track_detail(track_id) if track_id else item
                 meta = self._parse_track_detail(track_data or item)
                 if meta:
@@ -74,7 +66,6 @@ class DeezerProvider(BaseMetadataProvider):
             return []
 
     async def _fetch_track_detail(self, track_id: int | str) -> dict[str, Any] | None:
-        """Fetch rich track details including BPM and uncompressed metadata."""
         url = f"https://api.deezer.com/track/{track_id}"
         try:
             resp = await self.request("GET", url)
@@ -87,7 +78,6 @@ class DeezerProvider(BaseMetadataProvider):
         return None
 
     def _parse_track_detail(self, data: dict[str, Any]) -> TrackMetadata | None:
-        """Transform Deezer track JSON payload into canonical TrackMetadata."""
         title = data.get("title")
         artist_obj = data.get("artist", {})
         artist = artist_obj.get("name") if isinstance(artist_obj, dict) else None

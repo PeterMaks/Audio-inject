@@ -1,5 +1,3 @@
-"""Audio conversion engine converting uncompressed / WAV audio files to FLAC using FFmpeg."""
-
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,12 +10,10 @@ from flac_injector.subprocess_patch import (
     install_windows_headless_subprocess_patch,
 )
 
-# Install Windows headless patch globally before any child process invocation
 install_windows_headless_subprocess_patch()
 
 
 def run_silent_subprocess(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
-    """Run subprocess with silent headless flags on Windows."""
     headless_kwargs = get_windows_headless_kwargs()
     for k, v in headless_kwargs.items():
         if k not in kwargs:
@@ -26,11 +22,10 @@ def run_silent_subprocess(args: list[str], **kwargs: Any) -> subprocess.Complete
 
 
 class ConversionError(Exception):
-    """Raised when audio conversion fails."""
+    pass
 
 
 def find_ffmpeg_binary() -> str:
-    """Find ffmpeg binary in configured environment, system PATH or WinGet package directories."""
     import os
 
     env_ffmpeg = os.environ.get("FFMPEG_PATH")
@@ -51,7 +46,6 @@ def find_ffmpeg_binary() -> str:
     if bin_path:
         return bin_path
 
-    # Check Windows WinGet package installations
     winget_packages = Path.home() / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
     if winget_packages.is_dir():
         for candidate in winget_packages.glob("**/ffmpeg.exe"):
@@ -67,12 +61,10 @@ def convert_to_flac(
     delete_original: bool = False,
     compression_level: int = 8,
 ) -> Path:
-    """Convert an audio file (e.g. WAV, AIFF) to lossless FLAC format using FFmpeg."""
     src = Path(input_path).resolve()
     if not src.is_file():
         raise FileNotFoundError(f"Input audio file not found: {src}")
 
-    # Determine destination FLAC path
     if output_path is None:
         dest = src.with_suffix(".flac")
     else:
@@ -85,7 +77,6 @@ def convert_to_flac(
     dest.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = find_ffmpeg_binary()
 
-    # Build FFmpeg command for bit-perfect FLAC encoding
     cmd = [
         ffmpeg_bin,
         "-y",
@@ -120,7 +111,6 @@ def convert_to_flac(
             raise ConversionError(f"Unexpected error during conversion of {src.name}: {e}") from e
         raise
 
-    # Verify converted FLAC file integrity with Mutagen
     try:
         if not dest.is_file() or dest.stat().st_size == 0:
             raise ConversionError(f"Converted FLAC file is missing or empty: {dest}")
@@ -132,7 +122,6 @@ def convert_to_flac(
     except FLACNoHeaderError as e:
         raise ConversionError(f"Converted file is not a valid FLAC audio file: {dest}") from e
 
-    # Optionally delete source file if conversion succeeded and paths differ
     if delete_original and src != dest and src.exists():
         src.unlink()
 

@@ -1,5 +1,3 @@
-"""Spotify export parser (CSV and JSON) and similarity-based metadata matcher."""
-
 from __future__ import annotations
 
 import csv
@@ -27,8 +25,6 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class SpotifyTrackRecord:
-    """Canonical representation of a track parsed from a Spotify CSV or JSON export."""
-
     title: str
     artist: str
     album: str
@@ -55,8 +51,6 @@ class SpotifyTrackRecord:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SpotifyTrackRecord | None:
-        """Parse a track from a normalized dictionary (from CSV or JSON)."""
-        # Normalize keys by removing spaces, underscores, hyphens, and lowercase
         norm_map: dict[str, Any] = {}
         for k, v in data.items():
             if k is None:
@@ -64,7 +58,6 @@ class SpotifyTrackRecord:
             cleaned_key = "".join(ch for ch in str(k).lower() if ch.isalnum())
             norm_map[cleaned_key] = v
 
-        # 1. Title / Track Name
         title = (
             norm_map.get("trackname")
             or norm_map.get("track")
@@ -77,7 +70,6 @@ class SpotifyTrackRecord:
             return None
         title = str(title).strip()
 
-        # 2. Artist(s)
         artist_raw = (
             norm_map.get("artistnames")
             or norm_map.get("artistname")
@@ -98,7 +90,6 @@ class SpotifyTrackRecord:
 
         artist_display = ", ".join(artists) if artists else "Unknown Artist"
 
-        # 3. Album & nested album properties
         album_obj = (
             norm_map.get("albumname") or norm_map.get("album") or norm_map.get("collectionname")
         )
@@ -129,7 +120,6 @@ class SpotifyTrackRecord:
             total_tracks=track_total_val,
         )
 
-        # 4. URI & Spotify ID
         uri = norm_map.get("trackuri") or norm_map.get("uri") or norm_map.get("spotifyuri")
         if uri:
             uri = str(uri).strip()
@@ -143,7 +133,6 @@ class SpotifyTrackRecord:
         if not uri and spotify_id:
             uri = f"spotify:track:{spotify_id}"
 
-        # 5. Release Date & Year
         release_date = (
             norm_map.get("releasedate")
             or norm_map.get("date")
@@ -159,7 +148,6 @@ class SpotifyTrackRecord:
             elif release_date.isdigit():
                 year = release_date
 
-        # 6. Duration
         duration_ms = None
         duration_raw = (
             norm_map.get("durationms")
@@ -169,14 +157,13 @@ class SpotifyTrackRecord:
         )
         if duration_raw is not None:
             try:
-                # Handle formatted time "mm:ss" or float / integer milliseconds
                 if isinstance(duration_raw, str) and ":" in duration_raw:
                     parts = duration_raw.split(":")
                     if len(parts) == 2:
                         duration_ms = int((int(parts[0]) * 60 + float(parts[1])) * 1000)
                 else:
                     val = float(duration_raw)
-                    # If value is smaller than 1000, it's likely seconds, not ms
+                    # Values under 1000 are seconds, not ms.
                     if val < 1000 and val > 0:
                         duration_ms = int(val * 1000)
                     else:
@@ -186,7 +173,6 @@ class SpotifyTrackRecord:
 
         duration_seconds = round(duration_ms / 1000.0, 2) if duration_ms else None
 
-        # 7. Popularity
         popularity = None
         pop_raw = norm_map.get("popularity")
         if pop_raw is not None:
@@ -195,7 +181,6 @@ class SpotifyTrackRecord:
             except (ValueError, TypeError):
                 pass
 
-        # 8. Explicit
         explicit = None
         exp_raw = norm_map.get("explicit")
         if exp_raw is not None:
@@ -206,17 +191,14 @@ class SpotifyTrackRecord:
             elif str(exp_raw).lower() in ("false", "0", "no", "f"):
                 explicit = False
 
-        # 9. Genres
         genres_raw = norm_map.get("genres") or norm_map.get("genre")
         genres: list[str] = []
         if isinstance(genres_raw, list):
             genres = [str(g).strip() for g in genres_raw if str(g).strip()]
         elif isinstance(genres_raw, str) and genres_raw.strip():
-            # Split comma or semicolon
             delim = ";" if ";" in genres_raw else ","
             genres = [g.strip() for g in genres_raw.split(delim) if g.strip()]
 
-        # 10. Record Label / Publisher
         record_label = (
             norm_map.get("recordlabel")
             or norm_map.get("label")
@@ -226,7 +208,6 @@ class SpotifyTrackRecord:
         if record_label:
             record_label = str(record_label).strip()
 
-        # 11. Tempo / BPM
         bpm = None
         tempo_raw = norm_map.get("tempo") or norm_map.get("bpm")
         if tempo_raw is not None:
@@ -237,7 +218,6 @@ class SpotifyTrackRecord:
             except (ValueError, TypeError):
                 pass
 
-        # 12. ISRC
         ext_ids = norm_map.get("externalids")
         if isinstance(ext_ids, dict) and "isrc" in ext_ids:
             isrc = ext_ids["isrc"]
@@ -246,7 +226,6 @@ class SpotifyTrackRecord:
         if isrc:
             isrc = str(isrc).strip().upper()
 
-        # 13. Track Number, Total, Disc Number
         track_num = norm_map.get("tracknumber") or norm_map.get("trackno")
         if track_num is not None:
             track_num = str(track_num).strip()
@@ -261,7 +240,6 @@ class SpotifyTrackRecord:
         if disc_num is not None:
             disc_num = str(disc_num).strip()
 
-        # 14. Cover Art URL
         cover_art_url = (
             norm_map.get("coverarturl")
             or norm_map.get("imageurl")
@@ -275,7 +253,6 @@ class SpotifyTrackRecord:
         if cover_art_url:
             cover_art_url = str(cover_art_url).strip()
 
-        # 15. Audio Features
         feature_keys = [
             "danceability",
             "energy",
@@ -325,12 +302,6 @@ class SpotifyTrackRecord:
 def load_spotify_data(
     source: Path | str | bytes | list[dict[str, Any]],
 ) -> list[SpotifyTrackRecord]:
-    """Parse Spotify export data from a file path, string content, or list of dicts.
-
-    Supports:
-    - CSV format (Exportify, Spotlistr, TuneMyMusic, Soundiiz, etc.)
-    - JSON format (Array of tracks, Spotify API playlist / items response, etc.)
-    """
     if isinstance(source, list):
         records: list[SpotifyTrackRecord] = []
         for item in source:
@@ -347,7 +318,7 @@ def load_spotify_data(
         if not source.exists():
             raise FileNotFoundError(f"Spotify data file does not exist: {source}")
         is_json_ext = source.suffix.lower() == ".json"
-        # Read with utf-8-sig to automatically handle BOM
+        # utf-8-sig strips BOM.
         try:
             content = source.read_text(encoding="utf-8-sig")
         except UnicodeDecodeError:
@@ -358,7 +329,6 @@ def load_spotify_data(
         except UnicodeDecodeError:
             content = source.decode("latin-1")
     else:
-        # Source is a string: could be a file path or raw string content
         possible_path = Path(source)
         if "\n" not in source and len(source) < 500 and possible_path.exists():
             return load_spotify_data(possible_path)
@@ -368,7 +338,6 @@ def load_spotify_data(
     if not content_strip:
         return []
 
-    # Attempt JSON parsing first if requested or looks like JSON
     if is_json_ext or content_strip.startswith(("{", "[")):
         try:
             data = json.loads(content_strip)
@@ -377,18 +346,15 @@ def load_spotify_data(
             if is_json_ext:
                 raise ValueError("Failed to parse file as JSON.") from err
 
-    # Otherwise, parse as CSV
     return _parse_csv_data(content_strip)
 
 
 def _parse_json_data(data: Any) -> list[SpotifyTrackRecord]:
-    """Parse parsed JSON structure into SpotifyTrackRecord list."""
     items: list[dict[str, Any]] = []
 
     if isinstance(data, list):
         for entry in data:
             if isinstance(entry, dict):
-                # Spotify API item format {"track": {...}} or flat {...}
                 if "track" in entry and isinstance(entry["track"], dict):
                     items.append(entry["track"])
                 else:
@@ -412,7 +378,6 @@ def _parse_json_data(data: Any) -> list[SpotifyTrackRecord]:
 
 
 def _extract_dict_items(item_list: list[Any]) -> list[dict[str, Any]]:
-    """Unnest items from a list of playlist items or track wrappers."""
     res: list[dict[str, Any]] = []
     for it in item_list:
         if isinstance(it, dict):
@@ -424,9 +389,7 @@ def _extract_dict_items(item_list: list[Any]) -> list[dict[str, Any]]:
 
 
 def _parse_csv_data(csv_text: str) -> list[SpotifyTrackRecord]:
-    """Parse CSV text into SpotifyTrackRecord list."""
     f = io.StringIO(csv_text)
-    # Detect delimiter
     sample = csv_text[:4096]
     delimiter = ","
     if "\t" in sample and sample.count("\t") > sample.count(","):
@@ -446,22 +409,15 @@ def calculate_similarity(
     hints: dict[str, Any],
     record: SpotifyTrackRecord,
 ) -> float:
-    """Calculate normalized similarity ratio (0.0 to 1.0) between an audio file and a Spotify track.
-
-    Evaluates similarity across both embedded metadata tags and filename-parsed hints,
-    ensuring tracks with missing or corrupt internal tags match by filename.
-    """
     cand_title = record.title.strip().lower()
     cand_artist = record.artist.strip().lower()
     cand_album = record.album.strip().lower()
 
-    # Filename-derived hints
     fn_parsed = parse_filename_metadata(scan.path)
     fn_title = str(hints.get("title") or fn_parsed.get("title") or scan.path.stem).strip().lower()
     fn_artist = str(hints.get("artist") or fn_parsed.get("artist") or "").strip().lower()
     fn_album = str(hints.get("album") or fn_parsed.get("album") or "").strip().lower()
 
-    # Tag-derived values
     tag_title = str(scan.existing_tags.get("TITLE", [""])[0] or "").strip().lower()
     tag_artist = str(scan.existing_tags.get("ARTIST", [""])[0] or "").strip().lower()
     tag_album = str(scan.existing_tags.get("ALBUM", [""])[0] or "").strip().lower()
@@ -471,7 +427,6 @@ def calculate_similarity(
         if not clean_title or clean_title in PLACEHOLDER_TAG_VALUES:
             return 0.0
 
-        # 1. Title Similarity
         t_sort = fuzz.token_sort_ratio(clean_title, cand_title) / 100.0
         t_set = fuzz.token_set_ratio(clean_title, cand_title) / 100.0
         title_sim = max(t_sort, t_set * 0.95)
@@ -479,7 +434,6 @@ def calculate_similarity(
         if title_sim < 0.25:
             return 0.0
 
-        # 2. Artist Similarity
         clean_artist = f_artist.strip("\"'")
         artist_sim = 0.5
         if clean_artist and clean_artist not in PLACEHOLDER_TAG_VALUES:
@@ -497,7 +451,6 @@ def calculate_similarity(
             elif any(a.lower() in stem_lower for a in record.artists if len(a) > 2):
                 artist_sim = 0.85
 
-        # 3. Album Similarity
         album_sim = 0.8
         clean_album = f_album.strip("\"'")
         is_file_album_valid = clean_album and clean_album not in PLACEHOLDER_TAG_VALUES
@@ -505,13 +458,11 @@ def calculate_similarity(
         if is_file_album_valid and is_cand_album_valid:
             album_sim = fuzz.token_sort_ratio(clean_album, cand_album) / 100.0
 
-        # Base weighted textual score
         if clean_artist and clean_artist not in PLACEHOLDER_TAG_VALUES:
             base_score = (0.50 * title_sim) + (0.35 * artist_sim) + (0.15 * album_sim)
         else:
             base_score = (0.65 * title_sim) + (0.25 * artist_sim) + (0.10 * album_sim)
 
-        # 4. Duration Comparison
         if scan.duration_seconds > 0 and record.duration_seconds:
             delta = abs(scan.duration_seconds - record.duration_seconds)
             if delta <= 1.5:
@@ -534,8 +485,6 @@ def calculate_similarity(
 
 @dataclass
 class MatchResult:
-    """Result of matching an audio file against the Spotify dataset."""
-
     file_path: Path
     scan_result: ScanResult
     spotify_record: SpotifyTrackRecord | None
@@ -555,7 +504,6 @@ def match_file_to_spotify(
     overwrite_mismatched: bool = True,
     mismatch_threshold: float = 0.70,
 ) -> MatchResult:
-    """Compare a single audio file against Spotify records and generate the enriched metadata."""
     if not scan_result:
         scan_result = inspect_audio(file_path)
 
@@ -578,12 +526,10 @@ def match_file_to_spotify(
             is_match=False,
         )
 
-    # Construct enriched TrackMetadata from the matched Spotify record
     existing = scan_result.existing_tags
     gaps_filled: list[str] = []
     overwritten: list[str] = []
 
-    # Check whether the file's existing tags meet similarity to the matched Spotify track
     curr_raw_title = existing.get("TITLE", [""])[0] if existing.get("TITLE") else ""
     curr_raw_artist = existing.get("ARTIST", [""])[0] if existing.get("ARTIST") else ""
 
@@ -601,10 +547,8 @@ def match_file_to_spotify(
             a_sims.append(fuzz.token_set_ratio(curr_raw_artist.lower(), a.lower()))
         artist_matches = max(a_sims) >= mismatch_threshold * 100
 
-    # If the file's existing artist or song name does not meet similarity to the matched track
     is_file_mismatched = bool(overwrite_mismatched and (not title_matches or not artist_matches))
 
-    # Helper to resolve field: fill gap or overwrite
     def pick_str(
         tag_name: str,
         spotify_val: str | None,
@@ -653,7 +597,6 @@ def match_file_to_spotify(
         total_tracks=best_record.track_total,
     )
 
-    # Album artist
     existing_aa = existing.get("ALBUMARTIST", [""])[0]
     target_album_artist = pick_str(
         "ALBUMARTIST",
@@ -661,11 +604,9 @@ def match_file_to_spotify(
         existing_aa,
     )
 
-    # Date / Year
     existing_date = existing.get("DATE", [""])[0]
     target_date = pick_str("DATE", best_record.release_date or best_record.year, existing_date)
 
-    # Genres
     existing_genres = existing.get("GENRE", [])
     target_genres: list[str] = []
     if best_record.genres:
@@ -676,7 +617,6 @@ def match_file_to_spotify(
             target_genres = best_record.genres
             overwritten.append("GENRE")
         else:
-            # Preserve existing genres and merge new ones
             seen = {g.lower() for g in existing_genres}
             target_genres = list(existing_genres)
             for g in best_record.genres:
@@ -686,11 +626,9 @@ def match_file_to_spotify(
     else:
         target_genres = existing_genres
 
-    # Label
     existing_label = existing.get("LABEL", existing.get("ORGANIZATION", [""]))[0]
     target_label = pick_str("LABEL", best_record.record_label, existing_label)
 
-    # BPM
     existing_bpm_str = existing.get("BPM", [None])[0]
     target_bpm: float | None = None
     if existing_bpm_str:
@@ -707,7 +645,6 @@ def match_file_to_spotify(
             target_bpm = best_record.bpm
             overwritten.append("BPM")
 
-    # Explicit
     existing_explicit: bool | None = None
     if "ITUNESADVISORY" in existing:
         existing_explicit = existing["ITUNESADVISORY"][0] == "1"
@@ -721,11 +658,9 @@ def match_file_to_spotify(
             target_explicit = best_record.explicit
             overwritten.append("EXPLICIT")
 
-    # ISRC
     existing_isrc = existing.get("ISRC", [None])[0]
     target_isrc = pick_str("ISRC", best_record.isrc, existing_isrc)
 
-    # Extra tags: add Spotify identifiers and audio features
     extra_tags: dict[str, str] = {}
     if best_record.spotify_id:
         extra_tags["SPOTIFY_TRACK_ID"] = best_record.spotify_id
@@ -735,7 +670,6 @@ def match_file_to_spotify(
     if best_record.popularity is not None:
         extra_tags["SPOTIFY_POPULARITY"] = str(best_record.popularity)
 
-    # Add audio features to extra tags
     for feat_name, feat_val in best_record.audio_features.items():
         tag_key = f"SPOTIFY_{feat_name.upper()}"
         extra_tags[tag_key] = str(feat_val)

@@ -9,9 +9,7 @@ use tokio::process::Command;
 #[cfg(target_os = "windows")]
 use window_vibrancy::{apply_acrylic, apply_mica};
 
-/// Helper to locate the root workspace directory containing pyproject.toml
 fn find_workspace_root() -> PathBuf {
-    // 1. Check CARGO_MANIFEST_DIR ancestors (active in `cargo` / `tauri dev`)
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
         let mut curr = PathBuf::from(manifest);
         for _ in 0..5 {
@@ -26,7 +24,6 @@ fn find_workspace_root() -> PathBuf {
         }
     }
 
-    // 2. Check current working directory ancestors
     let mut current = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     for _ in 0..5 {
         if current.join("pyproject.toml").exists() && current.join("src").exists() {
@@ -38,11 +35,9 @@ fn find_workspace_root() -> PathBuf {
             break;
         }
     }
-    // Fallback to parent of current directory
     PathBuf::from("..")
 }
 
-/// Helper to find Python executable in virtualenv or PATH
 fn find_python_executable(root: &Path) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
@@ -94,7 +89,6 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-/// Creates a std::process::Command that never spawns a visible terminal window on Windows.
 pub fn silent_std_command<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
     let mut cmd = std::process::Command::new(program);
     cmd.env("PYTHONIOENCODING", "utf-8")
@@ -104,7 +98,6 @@ pub fn silent_std_command<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process
     cmd
 }
 
-/// Creates a tokio::process::Command that never spawns a visible terminal window on Windows.
 pub fn silent_tokio_command<S: AsRef<std::ffi::OsStr>>(program: S) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
     cmd.env("PYTHONIOENCODING", "utf-8")
@@ -126,12 +119,10 @@ fn resolve_bridge_command(action: &str) -> Result<Command, String> {
         "flac-bridge"
     };
 
-    // 1. Check installed sidecar next to the Tauri executable
     let installed_sidecar = exe_dir.join(sidecar_name);
     if installed_sidecar.exists() {
         let mut cmd = silent_tokio_command(&installed_sidecar);
         cmd.arg(action).arg("-");
-        // Ensure sibling ffmpeg.exe and fpcalc.exe are discoverable
         if let Ok(path_env) = std::env::var("PATH") {
             let sep = if cfg!(target_os = "windows") { ";" } else { ":" };
             cmd.env("PATH", format!("{}{}{}", exe_dir.display(), sep, path_env));
@@ -139,7 +130,6 @@ fn resolve_bridge_command(action: &str) -> Result<Command, String> {
         return Ok(cmd);
     }
 
-    // 2. Fallback for local `npm run tauri dev`: use repository Python venv
     let root = find_workspace_root();
     let python = find_python_executable(&root);
 
@@ -154,7 +144,6 @@ fn resolve_bridge_command(action: &str) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// Execute a bridge command asynchronously and optionally stream progress events
 async fn execute_bridge_command(
     app: Option<&AppHandle>,
     action: &str,
@@ -170,7 +159,7 @@ async fn execute_bridge_command(
 
     let mut child = cmd.spawn().map_err(|e| format!("Failed to spawn Python bridge: {e}"))?;
 
-    // Pipe JSON params via stdin to completely avoid Windows cmdline length limits (os error 206)
+    // Stdin avoids Windows command line length limits (os error 206).
     if let Some(mut stdin) = child.stdin.take() {
         use tokio::io::AsyncWriteExt;
         let _ = stdin.write_all(params_str.as_bytes()).await;
@@ -183,7 +172,6 @@ async fn execute_bridge_command(
         .take()
         .ok_or_else(|| "Failed to capture stdout of Python bridge".to_string())?;
 
-    // Capture stderr concurrently to preserve Python tracebacks on error
     let stderr_task = if let Some(stderr) = child.stderr.take() {
         Some(tokio::spawn(async move {
             let mut err_lines = BufReader::new(stderr).lines();
@@ -408,7 +396,6 @@ pub fn run() {
 
             #[cfg(target_os = "windows")]
             {
-                // Apply dark obsidian-tinted Windows 11 Acrylic blur; fall back to Mica if unsupported
                 if apply_acrylic(&window, Some((10, 12, 22, 170))).is_err() {
                     let _ = apply_mica(&window, Some(true));
                 }

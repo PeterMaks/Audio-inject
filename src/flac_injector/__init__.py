@@ -1,5 +1,3 @@
-"""flac-meta-injector: Lossless FLAC/MP3 metadata and cover art injector."""
-
 from flac_injector.config import Settings, get_settings
 from flac_injector.converter import ConversionError, convert_to_flac, find_ffmpeg_binary
 from flac_injector.fingerprint import generate_fingerprint, parse_filename_metadata
@@ -19,7 +17,6 @@ from flac_injector.subprocess_patch import (
 )
 from flac_injector.writer import inject_metadata
 
-# Execute headless subprocess patch on package initialization
 install_windows_headless_subprocess_patch()
 
 __version__ = "0.1.0"

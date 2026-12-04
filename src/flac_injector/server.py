@@ -1,10 +1,3 @@
-"""WebSocket JSON-RPC server for flac-meta-injector.
-
-Allows pure web clients (browsers outside Tauri) to execute audio scanning,
-metadata inspection, fingerprinting, waterfall injection, and WAV-to-FLAC conversion
-with real-time progress streaming over WebSockets.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,13 +15,11 @@ from flac_injector import bridge
 
 logger = logging.getLogger("flac_injector.server")
 
-# Active WebSocket connections
 CONNECTED_CLIENTS: set[Any] = set()
 MAIN_LOOP: asyncio.AbstractEventLoop | None = None
 
 
 def _handle_bridge_event(event: dict[str, Any]) -> None:
-    """Callback hooked into bridge.emit_event to broadcast progress to all clients."""
     if not CONNECTED_CLIENTS:
         return
     msg = json.dumps({
@@ -42,7 +33,6 @@ def _handle_bridge_event(event: dict[str, Any]) -> None:
 
 
 async def _safe_send(ws: Any, message: str) -> None:
-    """Send message to a WebSocket client ignoring disconnect errors."""
     try:
         await ws.send(message)
     except Exception:
@@ -50,11 +40,9 @@ async def _safe_send(ws: Any, message: str) -> None:
 
 
 def _list_filesystem(target_path: str | None = None) -> dict[str, Any]:
-    """List directory contents or system drives for web path browsing."""
     supported_exts = {".flac", ".mp3", ".wav", ".wave", ".aiff", ".aif"}
 
     if not target_path or target_path.strip() == "":
-        # If on Windows and no path provided, list drives
         if sys.platform.startswith("win"):
             drives = []
             for letter in string.ascii_uppercase:
@@ -96,7 +84,6 @@ def _list_filesystem(target_path: str | None = None) -> dict[str, Any]:
 
 
 async def handle_rpc_action(action: str, params: dict[str, Any]) -> Any:
-    """Dispatch JSON-RPC action to corresponding bridge function."""
     if action == "check_system_health":
         return bridge.run_health_check()
 
@@ -151,7 +138,6 @@ async def handle_rpc_action(action: str, params: dict[str, Any]) -> Any:
 
 
 async def connection_handler(websocket: Any) -> None:
-    """Handle individual WebSocket client connection and message loop."""
     CONNECTED_CLIENTS.add(websocket)
     try:
         async for raw_message in websocket:
@@ -194,18 +180,16 @@ async def connection_handler(websocket: Any) -> None:
 
 
 async def start_server(host: str = "127.0.0.1", port: int = 8765) -> None:
-    """Start the WebSocket RPC server."""
     global MAIN_LOOP
     MAIN_LOOP = asyncio.get_running_loop()
     bridge.set_event_hook(_handle_bridge_event)
 
     logger.info("Starting flac-meta-injector WebSocket server on ws://%s:%d", host, port)
     async with websockets.serve(connection_handler, host, port):
-        await asyncio.Future()  # run forever
+        await asyncio.Future()
 
 
 def main() -> None:
-    """CLI entrypoint for running the WebSocket server directly."""
     import argparse
 
     parser = argparse.ArgumentParser(description="flac-meta-injector WebSocket backend server")

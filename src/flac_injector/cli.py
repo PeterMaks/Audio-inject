@@ -1,5 +1,3 @@
-"""Command Line Interface for flac-meta-injector using Typer and Rich."""
-
 import asyncio
 import sys
 from pathlib import Path
@@ -28,7 +26,6 @@ from flac_injector.spotify_import import load_spotify_data, match_file_to_spotif
 from flac_injector.subprocess_patch import install_windows_headless_subprocess_patch
 from flac_injector.writer import clean_embedded_art, inject_metadata
 
-# Ensure all child subprocesses on Windows are silent and detached from console
 install_windows_headless_subprocess_patch()
 
 if sys.platform == "win32":
@@ -155,7 +152,6 @@ def inspect(
 
     res = inspect_audio(file_path)
 
-    # Audio stream properties
     mins = int(res.duration_seconds // 60)
     secs = int(res.duration_seconds % 60)
     audio_info = (
@@ -173,7 +169,6 @@ def inspect(
         )
         return
 
-    # Metadata tags table
     tag_header = "Vorbis Comments" if res.audio_format == "flac" else "ID3 Tags"
     tags_table = Table(title=tag_header, header_style="bold magenta")
     tags_table.add_column("Tag Key", style="cyan", no_wrap=True)
@@ -186,7 +181,6 @@ def inspect(
         tags_table.add_row("[italic dim]No tags[/italic dim]", "-")
     console.print(tags_table)
 
-    # Picture Block / APIC Panel
     if res.has_cover_art and res.cover_art_info:
         res_w = res.cover_art_info["width"]
         res_h = res.cover_art_info["height"]
@@ -250,10 +244,8 @@ async def _resolve_and_inject_track(
     art_cache: ArtworkCache | None = None,
     song_link: str | None = None,
 ) -> bool:
-    """Resolve metadata across providers and inject into FLAC or MP3 (or convert WAV)."""
     scan_res = inspect_audio(file_path)
 
-    # If it is a WAV file and conversion is enabled, convert to FLAC first
     if scan_res.audio_format in ("wav", "wave", "aiff", "aif"):
         if not convert_wav:
             console.print(
@@ -289,7 +281,6 @@ async def _resolve_and_inject_track(
         console.print(f"[dim]Skipping complete track:[/dim] {file_path.name}")
         return True
 
-    # 1. Fingerprint
     fp = None
     try:
         fp = generate_fingerprint(file_path)
@@ -324,7 +315,6 @@ async def _resolve_and_inject_track(
         (p for p in providers if getattr(p, "name", "") == "songlink"), None
     )
 
-    # Step 0: Direct Song Link / Streaming URL lookup if provided or present in tags
     direct_url = song_link
     if not direct_url:
         for tag_key in ("SONGLINK", "URL", "WWWAUDIOFILE", "COMMENT", "DESCRIPTION"):
@@ -355,12 +345,10 @@ async def _resolve_and_inject_track(
         except Exception:
             pass
 
-    # Step 1: Acoustic Fingerprint Lookup
     if fp and fp.fingerprint and mb_provider:
         mb_candidates = await mb_provider.lookup_by_fingerprint(fp.fingerprint, fp.duration)
         all_candidates.extend(mb_candidates)
 
-    # Step 2: ISRC Lookup if any candidate has ISRC
     isrc = None
     for c in all_candidates:
         if c.isrc:
@@ -385,7 +373,6 @@ async def _resolve_and_inject_track(
                 if isinstance(r, list):
                     all_candidates.extend(r)
 
-    # Step 3: Query Lookup Fallback
     if not all_candidates and hints.get("title"):
         title = hints["title"]
         artist = hints.get("artist")
@@ -409,7 +396,6 @@ async def _resolve_and_inject_track(
                 if isinstance(r, list):
                     all_candidates.extend(r)
 
-    # Step 4: Waterfall Aggregation
     best = aggregate_candidates(
         all_candidates,
         scan_res.duration_seconds,
@@ -429,7 +415,6 @@ async def _resolve_and_inject_track(
         f"([cyan]{best.album}[/cyan], Score: {best.confidence_score:.2f})"
     )
 
-    # Step 5: Fetch Cover Art if needed
     art_bytes = None
     art_mime = None
     should_fetch_art = (
@@ -472,7 +457,6 @@ async def _resolve_and_inject_track(
         )
         return True
 
-    # Step 6: Inject
     inject_metadata(
         file_path,
         best,
@@ -673,7 +657,6 @@ def match_spotify(
     ] = True,
 ) -> None:
     """Compare and match audio files against exported Spotify data (CSV or JSON)."""
-    # 1. Resolve data file path
     spotify_data_path = data or data_file
     if not spotify_data_path:
         console.print(
@@ -686,12 +669,10 @@ def match_spotify(
         console.print(f"[bold red]Spotify data file not found:[/bold red] {spotify_data_path}")
         raise typer.Exit(code=1)
 
-    # 2. Check target path
     if not target.exists():
         console.print(f"[bold red]Target path does not exist:[/bold red] {target}")
         raise typer.Exit(code=1)
 
-    # 3. Load Spotify records
     try:
         spotify_records = load_spotify_data(spotify_data_path)
     except Exception as exc:
@@ -717,7 +698,6 @@ def match_spotify(
         )
     )
 
-    # 4. Enumerate audio files
     allowed_exts = {".flac", ".mp3"}
     if convert_wav:
         allowed_exts.update({".wav", ".wave", ".aiff", ".aif"})
@@ -736,7 +716,6 @@ def match_spotify(
         console.print("[yellow]No supported audio files found to match.[/yellow]")
         return
 
-    # 5. Matching & Injection Process
     matched_count = 0
     skipped_count = 0
     total_gaps_filled = 0
@@ -772,7 +751,6 @@ def match_spotify(
 
         try:
             for file_path in audio_files:
-                # WAV conversion check
                 scan_res = inspect_audio(file_path)
                 if scan_res.audio_format in ("wav", "wave", "aiff", "aif"):
                     if not convert_wav:
@@ -814,7 +792,6 @@ def match_spotify(
                         )
                     actions_str = " | ".join(gaps_desc) if gaps_desc else "[dim]No new tags[/dim]"
 
-                    # Cover art fetching if requested
                     art_bytes = None
                     art_mime = None
                     if fetch_art and match_res.metadata_to_inject.cover_art_url and providers:
@@ -1155,7 +1132,6 @@ def clean_art(
         f"{cleaned_count} had duplicate art cleaned.[/bold]"
     )
 
-    # Check for loose folder art
     loose_art_names = {
         "folder.jpg",
         "folder.png",

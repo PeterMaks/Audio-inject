@@ -1,5 +1,3 @@
-"""AcoustID / Chromaprint audio fingerprinting and fallback filepath parser."""
-
 import json
 import os
 import re
@@ -15,12 +13,10 @@ from flac_injector.subprocess_patch import (
     install_windows_headless_subprocess_patch,
 )
 
-# Install Windows headless patch globally before any acoustid or child process invocation
 install_windows_headless_subprocess_patch()
 
 
 def run_silent_subprocess(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
-    """Run subprocess with silent headless flags on Windows."""
     headless_kwargs = get_windows_headless_kwargs()
     for k, v in headless_kwargs.items():
         if k not in kwargs:
@@ -29,14 +25,13 @@ def run_silent_subprocess(args: list[str], **kwargs: Any) -> subprocess.Complete
 
 
 class FingerprintError(Exception):
-    """Raised when audio fingerprint generation fails."""
+    pass
 
 
 def generate_fingerprint(
     file_path: Path | str,
     fpcalc_path: str | None = None,
 ) -> FingerprintResult:
-    """Generate Chromaprint fingerprint and duration from an audio file using fpcalc."""
     path = Path(file_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"File not found: {path}")
@@ -49,7 +44,6 @@ def generate_fingerprint(
         or settings.fpcalc_path
     )
 
-    # Check if fpcalc is available in PATH or specified directly
     fpcalc_bin = shutil.which(binary) or (Path(binary).exists() and binary)
 
     if not fpcalc_bin:
@@ -91,7 +85,6 @@ def generate_fingerprint(
 
 
 def parse_filename_metadata(file_path: Path | str) -> dict[str, Any]:
-    """Parse candidate track metadata from file name and directory hierarchy."""
     path = Path(file_path).resolve()
     stem = path.stem.strip()
 
@@ -102,11 +95,9 @@ def parse_filename_metadata(file_path: Path | str) -> dict[str, Any]:
         "track_number": None,
     }
 
-    # Clean stem of leading/trailing underscores and multiple spaces
     cleaned_stem = re.sub(r"_+", " ", stem).strip()
     cleaned_stem = re.sub(r"\s+", " ", cleaned_stem)
 
-    # 1. Pattern: "01 - Artist - Title" or "01. Artist - Title"
     match = re.match(
         r"^(\d{1,3})[\s.\-_]+([^-]+)-([^-]+)$",
         cleaned_stem,
@@ -118,10 +109,8 @@ def parse_filename_metadata(file_path: Path | str) -> dict[str, Any]:
         _infer_album_from_parent(path, result)
         return result
 
-    # 2. Pattern: "Artist - Title"
     match = re.match(r"^([^-]+)-([^-]+)$", cleaned_stem)
     if match:
-        # Check if first part is a track number like "01"
         first = match.group(1).strip()
         second = match.group(2).strip()
         if first.isdigit():
@@ -133,7 +122,6 @@ def parse_filename_metadata(file_path: Path | str) -> dict[str, Any]:
         _infer_album_from_parent(path, result)
         return result
 
-    # 3. Pattern: "01. Title" or "01 Title"
     match = re.match(r"^(\d{1,3})[\s.\-_]+(.*)$", cleaned_stem)
     if match:
         result["track_number"] = match.group(1).lstrip("0") or "1"
@@ -141,7 +129,6 @@ def parse_filename_metadata(file_path: Path | str) -> dict[str, Any]:
         _infer_album_from_parent(path, result)
         return result
 
-    # 4. Fallback: stem is the title
     result["title"] = cleaned_stem
     _infer_album_from_parent(path, result)
     return result
@@ -166,12 +153,10 @@ GENERIC_DIRS = {
 
 
 def _infer_album_from_parent(path: Path, result: dict[str, Any]) -> None:
-    """Infer album and artist from parent directory structure if not already populated."""
     parent = path.parent
     parent_name = parent.name.strip()
     grandparent_name = parent.parent.name.strip()
 
-    # Pattern: "Artist - Album" in parent folder
     if " - " in parent_name:
         parts = parent_name.split(" - ", 1)
         if not result["artist"]:
@@ -179,11 +164,9 @@ def _infer_album_from_parent(path: Path, result: dict[str, Any]) -> None:
         if not result["album"]:
             result["album"] = parts[1].strip()
     else:
-        # Avoid treating generic container folders as album names
         if parent_name.lower() in GENERIC_DIRS:
             return
 
-        # Pattern: Artist/Album hierarchy
         if not result["album"] and parent_name:
             result["album"] = parent_name
         if (

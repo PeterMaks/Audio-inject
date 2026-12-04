@@ -1,5 +1,3 @@
-"""Metadata provider package exports."""
-
 from flac_injector.providers.apple_itunes import AppleITunesProvider
 from flac_injector.providers.base import BaseMetadataProvider
 from flac_injector.providers.deezer import DeezerProvider

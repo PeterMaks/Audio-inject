@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import {
+  ArrowCounterClockwise,
   ArrowRight,
+  CaretRight,
   Check,
-  ChevronRight,
   Pause,
   Play,
-  RotateCcw,
-} from "lucide-react";
+  Waveform,
+} from "@phosphor-icons/react";
 import {
   SAMPLE_SCENARIOS,
   SampleTrackScenario,
@@ -18,20 +20,32 @@ interface LandingWaterfallPreviewProps {
   onOpenStudio: (options?: { tab?: ActiveTab; loadDemo?: boolean }) => void;
 }
 
+const SPRING_TAB = {
+  type: "spring" as const,
+  duration: 0.4,
+  bounce: 0,
+};
+
+const BASE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
 const SleeveArtworkGraphic: React.FC<{
   scenario: SampleTrackScenario;
   upgraded: boolean;
 }> = ({ scenario, upgraded }) => {
   const accentHex =
     scenario.artworkTheme === "amber"
-      ? "#d29922"
-      : scenario.artworkTheme === "emerald"
-        ? "#2ea043"
-        : "#00d2ff";
+      ? "#FF9F0A"
+      : scenario.artworkTheme === "green"
+        ? "#30D158"
+        : "#0A84FF";
 
   return (
-    <div
-      className="relative w-20 h-20 shrink-0 border border-white/15 bg-[#0b0e12] overflow-hidden"
+    <motion.div
+      key={`${scenario.id}-${upgraded ? "master" : "placeholder"}`}
+      initial={{ opacity: 0.72, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.5, ease: BASE_EASE }}
+      className="relative w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg border border-white/10 bg-[#000000] overflow-hidden"
       aria-label={
         upgraded
           ? `3000 by 3000 pixel master cover artwork for ${scenario.resolvedTags.album}`
@@ -59,35 +73,35 @@ const SleeveArtworkGraphic: React.FC<{
             />
           </pattern>
         </defs>
-        <rect width="80" height="80" fill="#0b0e12" />
+        <rect width="80" height="80" fill="#000000" />
         <rect width="80" height="80" fill={`url(#grid-${scenario.id})`} />
         {upgraded ? (
           <>
             <circle
               cx="40"
               cy="40"
-              r="28"
+              r="27"
               fill="none"
               stroke={accentHex}
-              strokeWidth="1.25"
-              opacity="0.9"
+              strokeWidth="1.5"
+              opacity="0.92"
             />
             <circle
               cx="40"
               cy="40"
-              r="19"
+              r="18"
               fill="none"
-              stroke="rgba(240,246,252,0.35)"
-              strokeWidth="0.8"
+              stroke="rgba(245,245,247,0.32)"
+              strokeWidth="0.9"
             />
-            <circle cx="40" cy="40" r="8" fill={accentHex} opacity="0.24" />
+            <circle cx="40" cy="40" r="8" fill={accentHex} opacity="0.22" />
             <circle cx="40" cy="40" r="3" fill={accentHex} />
             <text
               x="8"
               y="14"
-              fill="rgba(240,246,252,0.8)"
+              fill="rgba(245,245,247,0.85)"
               fontSize="7"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Geist Mono, monospace"
             >
               {scenario.artworkCode}
             </text>
@@ -96,7 +110,7 @@ const SleeveArtworkGraphic: React.FC<{
               y="73"
               fill={accentHex}
               fontSize="6.5"
-              fontFamily="JetBrains Mono, monospace"
+              fontFamily="Geist Mono, monospace"
             >
               3000PX
             </text>
@@ -104,41 +118,41 @@ const SleeveArtworkGraphic: React.FC<{
         ) : (
           <>
             <line
-              x1="14"
-              y1="14"
-              x2="66"
-              y2="66"
-              stroke="rgba(255,255,255,0.18)"
+              x1="16"
+              y1="16"
+              x2="64"
+              y2="64"
+              stroke="rgba(255,255,255,0.16)"
               strokeWidth="1"
             />
             <line
-              x1="66"
-              y1="14"
-              x2="14"
-              y2="66"
-              stroke="rgba(255,255,255,0.18)"
+              x1="64"
+              y1="16"
+              x2="16"
+              y2="64"
+              stroke="rgba(255,255,255,0.16)"
               strokeWidth="1"
             />
             <text
               x="40"
               y="43"
               textAnchor="middle"
-              fill="rgba(139,148,158,0.85)"
-              fontSize="7.5"
-              fontFamily="JetBrains Mono, monospace"
+              fill="rgba(161,161,166,0.9)"
+              fontSize="7"
+              fontFamily="Geist Mono, monospace"
             >
               NO ART
             </text>
           </>
         )}
       </svg>
-    </div>
+    </motion.div>
   );
 };
 
-export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = ({
-  onOpenStudio,
-}) => {
+export const LandingWaterfallPreview: React.FC<
+  LandingWaterfallPreviewProps
+> = ({ onOpenStudio }) => {
   const [scenarioId, setScenarioId] = useState<string>(SAMPLE_SCENARIOS[0].id);
   const [activeStageIndex, setActiveStageIndex] = useState<number>(3);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
@@ -230,48 +244,37 @@ export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = (
   return (
     <div
       id="pipeline"
-      className="glass-panel p-5 sm:p-6 flex flex-col gap-5"
+      className="rounded-3xl bg-[#181818] border border-white/10 p-4 sm:p-6 flex flex-col gap-4 scroll-mt-24"
       aria-label="Interactive waterfall metadata pipeline preview"
     >
-      {/* Top Preview Bar: Track Archetype Selector + Stepper Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="tablist"
-          aria-label="Sample track archetypes"
-        >
-          {SAMPLE_SCENARIOS.map((item) => {
-            const isSelected = item.id === scenario.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => handleSelectScenario(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 border ${
-                  isSelected
-                    ? "bg-[#00d2ff]/15 text-[#f0f6fc] border-[#00d2ff]"
-                    : "bg-[#0e1217]/80 text-[#8b949e] border-white/10 hover:text-[#f0f6fc] hover:border-white/25"
-                }`}
-              >
-                {item.shortLabel}
-              </button>
-            );
-          })}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
+            <span className="w-3 h-3 rounded-full traffic-light-close" />
+            <span className="w-3 h-3 rounded-full traffic-light-minimize" />
+            <span className="w-3 h-3 rounded-full traffic-light-maximize" />
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <Waveform size={16} className="text-[#0A84FF] shrink-0" />
+            <span className="caption-3 text-[#A1A1A6] truncate">
+              Waterfall pipeline preview
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setAutoPlay((v) => !v)}
-            aria-label={autoPlay ? "Pause pipeline walkthrough" : "Play pipeline walkthrough"}
-            className="apple-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0"
+            aria-label={
+              autoPlay ? "Pause pipeline walkthrough" : "Play pipeline walkthrough"
+            }
+            className="apple-btn-secondary h-8 rounded-lg button-xsm gap-2 whitespace-nowrap shrink-0"
           >
             {autoPlay ? (
-              <Pause className="w-3.5 h-3.5 text-[#00d2ff]" />
+              <Pause size={14} weight="fill" className="text-[#0A84FF]" />
             ) : (
-              <Play className="w-3.5 h-3.5 text-[#00d2ff]" />
+              <Play size={14} weight="fill" className="text-[#0A84FF]" />
             )}
             <span>{autoPlay ? "Pause" : "Walkthrough"}</span>
           </button>
@@ -279,75 +282,130 @@ export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = (
           <button
             type="button"
             onClick={handleNextStage}
-            className="apple-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0"
+            className="apple-btn-secondary h-8 rounded-lg button-xsm gap-1 whitespace-nowrap shrink-0"
           >
-            <span>Next Stage</span>
-            <ChevronRight className="w-3.5 h-3.5 text-[#00d2ff]" />
+            <span>Next stage</span>
+            <CaretRight size={14} weight="bold" className="text-[#0A84FF]" />
           </button>
 
           <button
             type="button"
             onClick={handleReset}
-            aria-label="Reset pipeline to stage 1"
-            className="apple-btn-secondary p-1.5 text-[#8b949e] hover:text-[#f0f6fc]"
+            aria-label="Reset pipeline to stage one"
+            className="apple-btn-secondary w-8 h-8 p-0 rounded-lg shrink-0"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <ArrowCounterClockwise size={14} />
           </button>
         </div>
       </div>
 
-      {/* File Header + Confidence Summary */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <SleeveArtworkGraphic scenario={scenario} upgraded={artUpgraded} />
-          <div className="min-w-0">
-            <div className="font-mono text-sm font-medium text-[#f0f6fc] truncate">
-              {scenario.filename}
+      <div
+        className="rounded-xl bg-[#000000] border border-white/10 p-1 grid grid-cols-3 gap-1"
+        role="tablist"
+        aria-label="Sample track archetypes"
+      >
+        {SAMPLE_SCENARIOS.map((item) => {
+          const isSelected = item.id === scenario.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => handleSelectScenario(item.id)}
+              className={`relative rounded-lg px-2 py-2 button-xsm transition-colors text-center truncate ${
+                isSelected
+                  ? "text-[#F5F5F7]"
+                  : "text-[#A1A1A6] hover:text-[#F5F5F7]"
+              }`}
+            >
+              {isSelected && (
+                <motion.span
+                  layoutId="waterfall-archetype-pill"
+                  transition={SPRING_TAB}
+                  className="absolute inset-0 rounded-lg bg-[#272727] border border-white/15"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="relative z-10">{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="rounded-2xl bg-[#1F1F1F] border border-white/10 p-4 flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <SleeveArtworkGraphic scenario={scenario} upgraded={artUpgraded} />
+            <div className="min-w-0">
+              <div
+                className="title-4 font-mono text-[#F5F5F7] truncate"
+                title={scenario.filename}
+              >
+                {scenario.filename}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 caption-4 font-mono text-[#A1A1A6] tabular-nums">
+                <span>{scenario.format}</span>
+                <span aria-hidden="true">·</span>
+                <span>{scenario.streamSpec}</span>
+                <span aria-hidden="true">·</span>
+                <span>{scenario.duration}</span>
+              </div>
+              <div className="mt-1 caption-5 text-[#6E6E73]">
+                {scenario.resolvedTags.tagStandard}
+              </div>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono text-[#8b949e] tabular-nums">
-              <span>{scenario.format}</span>
-              <span aria-hidden="true">·</span>
-              <span>{scenario.streamSpec}</span>
-              <span aria-hidden="true">·</span>
-              <span>{scenario.duration}</span>
-            </div>
-            <div className="mt-1.5 text-xs text-[#8b949e]">
-              {scenario.resolvedTags.tagStandard}
+          </div>
+
+          <div className="sm:text-right shrink-0">
+            <div className="caption-4 text-[#A1A1A6]">Match confidence</div>
+            <div className="mt-1 flex sm:justify-end items-baseline gap-2 font-mono tabular-nums">
+              <span className="heading-5 text-[#F5F5F7]">{confidence}%</span>
+              <span
+                className={`caption-3 ${
+                  writeReady || passesThreshold
+                    ? "text-[#30D158]"
+                    : "text-[#FF9F0A]"
+                }`}
+              >
+                {writeReady
+                  ? "Write ready"
+                  : passesThreshold
+                    ? "Threshold met"
+                    : "Gathering proof"}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="sm:text-right shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-white/10">
-          <div className="text-xs text-[#8b949e]">Match Confidence</div>
-          <div className="mt-0.5 flex sm:justify-end items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-2xl font-semibold text-[#f0f6fc]">
-              {confidence}%
-            </span>
-            <span
-              className={`text-xs font-medium ${
-                passesThreshold ? "text-[#3fb950]" : "text-[#d29922]"
-              }`}
-            >
-              {writeReady
-                ? "Write Ready"
-                : passesThreshold
-                  ? "Threshold Met (>= 70%)"
-                  : "Gathering Proof"}
-            </span>
-          </div>
+        <div
+          className="h-1 w-full rounded-full bg-[#313131] overflow-hidden"
+          role="progressbar"
+          aria-label="Cumulative match confidence"
+          aria-valuenow={confidence}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <motion.div
+            className={`h-full w-full origin-left rounded-full ${
+              passesThreshold ? "bg-[#30D158]" : "bg-[#0A84FF]"
+            }`}
+            initial={false}
+            animate={{ scaleX: confidence / 100 }}
+            transition={{ duration: 0.5, ease: BASE_EASE }}
+          />
         </div>
       </div>
 
-      {/* Split Pipeline Trace & Resolved Metadata Diff */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 pt-1">
-        {/* 6-Stage Provider Waterfall List */}
-        <div className="md:col-span-6 flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-xs text-[#8b949e] pb-1">
-            <span>Waterfall Resolution Stages</span>
-            <span className="font-mono tabular-nums">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div className="md:col-span-6 flex flex-col gap-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="caption-3 text-[#A1A1A6]">Resolution stages</span>
+            <span className="caption-4 font-mono tabular-nums text-[#6E6E73]">
               Stage {activeStageIndex + 1} / {scenario.stages.length}
             </span>
           </div>
+
           {scenario.stages.map((stage, idx) => {
             const isCurrent = idx === activeStageIndex;
             const isCompleted = idx < activeStageIndex;
@@ -360,45 +418,46 @@ export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = (
                   setActiveStageIndex(idx);
                 }}
                 aria-pressed={isCurrent}
-                className={`w-full text-left px-3 py-2 border transition-colors flex items-center justify-between gap-2 ${
+                className={`w-full text-left rounded-xl px-3 py-2 border transition-colors flex items-center justify-between gap-2 ${
                   isCurrent
-                    ? "bg-[#00d2ff]/12 border-[#00d2ff] text-[#f0f6fc]"
+                    ? "bg-[#0A84FF]/15 border-[#0A84FF] text-[#F5F5F7]"
                     : isCompleted
-                      ? "bg-[#161b22]/75 border-white/15 text-[#f0f6fc] hover:border-white/30"
-                      : "bg-[#0b0e12]/70 border-white/8 text-[#8b949e] hover:text-[#f0f6fc] hover:border-white/20"
+                      ? "bg-[#1F1F1F] border-white/12 text-[#F5F5F7] hover:bg-[#272727]"
+                      : "bg-[#000000] border-white/8 text-[#A1A1A6] hover:bg-[#1F1F1F] hover:text-[#F5F5F7]"
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-mono text-[11px] tabular-nums text-[#8b949e] w-5 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="caption-4 font-mono tabular-nums text-[#A1A1A6] w-6 shrink-0 flex items-center justify-center">
                     {isCompleted ? (
-                      <Check className="w-3.5 h-3.5 text-[#3fb950]" />
+                      <Check size={14} weight="bold" className="text-[#30D158]" />
                     ) : (
                       `0${idx + 1}`
                     )}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium truncate">
+                    <div className="title-5 text-[#F5F5F7] truncate">
                       {stage.provider}
                     </div>
-                    <div className="text-[11px] text-[#8b949e] truncate">
+                    <div className="caption-5 text-[#A1A1A6] truncate">
                       {stage.action}
                     </div>
                   </div>
                 </div>
-                <div className="text-right shrink-0 font-mono text-[11px] tabular-nums">
+
+                <div className="text-right shrink-0 font-mono tabular-nums">
                   <div
-                    className={
+                    className={`caption-4 ${
                       isCurrent
-                        ? "text-[#00d2ff]"
+                        ? "text-[#0A84FF]"
                         : isCompleted
-                          ? "text-[#3fb950]"
-                          : "text-[#8b949e]"
-                    }
+                          ? "text-[#30D158]"
+                          : "text-[#6E6E73]"
+                    }`}
                   >
                     {stage.outcomeLabel}
                   </div>
                   {stage.confidenceDelta > 0 && (
-                    <div className="text-[10px] text-[#8b949e]">
+                    <div className="caption-5 text-[#6E6E73]">
                       +{stage.confidenceDelta}%
                     </div>
                   )}
@@ -408,28 +467,27 @@ export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = (
           })}
         </div>
 
-        {/* Live Tag Diff & Stage Explanation */}
-        <div className="md:col-span-6 flex flex-col justify-between gap-4 border-t md:border-t-0 md:border-l border-white/10 pt-4 md:pt-0 md:pl-5">
-          <div>
-            <div className="flex items-center justify-between text-xs text-[#8b949e] pb-2 border-b border-white/10">
-              <span>Resolved Metadata Output</span>
-              <span className="font-mono text-[11px] text-[#00d2ff]">
+        <div className="md:col-span-6 rounded-2xl bg-[#1F1F1F] border border-white/10 p-4 flex flex-col justify-between gap-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="caption-3 text-[#A1A1A6]">Resolved metadata</span>
+              <span className="caption-4 font-mono text-[#0A84FF] truncate">
                 {activeStage.provider}
               </span>
             </div>
 
-            <dl className="mt-2.5 divide-y divide-white/8 text-xs">
+            <dl className="flex flex-col gap-2">
               {previewRows.map((row) => (
                 <div
                   key={row.field}
-                  className="py-1.5 flex items-baseline justify-between gap-3"
+                  className="rounded-lg bg-[#181818] border border-white/8 px-3 py-2 flex items-baseline justify-between gap-3"
                 >
-                  <dt className="font-mono text-[11px] text-[#8b949e] shrink-0">
+                  <dt className="caption-4 font-mono text-[#6E6E73] shrink-0">
                     {row.field}
                   </dt>
                   <dd
-                    className={`font-mono text-[11px] text-right truncate tabular-nums ${
-                      row.resolved ? "text-[#f0f6fc]" : "text-[#d29922]"
+                    className={`min-w-0 caption-4 font-mono text-right truncate tabular-nums ${
+                      row.resolved ? "text-[#F5F5F7]" : "text-[#FF9F0A]"
                     }`}
                     title={row.value}
                   >
@@ -439,19 +497,17 @@ export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = (
               ))}
             </dl>
 
-            <div className="mt-3.5 pt-3 border-t border-white/10">
-              <p className="text-xs text-[#c9d1d9] leading-relaxed">
-                {activeStage.detail}
-              </p>
-              <p className="mt-2 text-[11px] text-[#8b949e] leading-relaxed">
+            <div className="rounded-lg bg-[#000000] border border-white/8 p-3 flex flex-col gap-2">
+              <p className="body-6 text-[#F5F5F7]">{activeStage.detail}</p>
+              <p className="caption-5 text-[#A1A1A6]">
                 {scenario.compoundRuleNote}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/10">
-            <span className="text-xs text-[#8b949e]">
-              Try this track in the live workspace
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <span className="caption-4 text-[#A1A1A6]">
+              Inspect in live studio
             </span>
             <button
               type="button"
@@ -461,10 +517,10 @@ export const LandingWaterfallPreview: React.FC<LandingWaterfallPreviewProps> = (
                   loadDemo: true,
                 })
               }
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00d2ff] hover:text-[#38e0ff] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 button-xsm text-[#0A84FF] hover:text-[#409CFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>Run in Live Studio</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span>Open sample track</span>
+              <ArrowRight size={14} weight="bold" />
             </button>
           </div>
         </div>

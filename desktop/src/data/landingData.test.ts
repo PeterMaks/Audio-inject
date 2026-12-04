@@ -2,8 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CORE_CAPABILITIES,
+  ENGINEERING_PROOF,
+  FAQ_ITEMS,
   FORMAT_MATRIX,
+  HOW_IT_WORKS_STEPS,
+  PROBLEM_SOLUTIONS,
   SAMPLE_SCENARIOS,
+  TAGLINE_REVEAL_LINES,
   computeCumulativeConfidence,
   filterFormatRows,
   getSafetyWritePlan,
@@ -59,4 +64,12 @@ test("all five core platform capabilities are represented with valid studio tabs
   for (const cap of CORE_CAPABILITIES) {
     assert.ok(validTabs.has(cap.targetTab), `Invalid tab: ${cap.targetTab}`);
   }
+});
+
+test("landing page conversion sections have complete structured data", () => {
+  assert.ok(TAGLINE_REVEAL_LINES.length >= 2);
+  assert.equal(PROBLEM_SOLUTIONS.length, 4);
+  assert.equal(HOW_IT_WORKS_STEPS.length, 3);
+  assert.equal(ENGINEERING_PROOF.length, 4);
+  assert.ok(FAQ_ITEMS.length >= 6 && FAQ_ITEMS.length <= 12);
 });

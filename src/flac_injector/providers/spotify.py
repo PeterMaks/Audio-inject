@@ -1,5 +1,3 @@
-"""Spotify Web API provider using Client Credentials flow."""
-
 import base64
 import time
 from typing import Any
@@ -9,8 +7,6 @@ from flac_injector.providers.base import BaseMetadataProvider
 
 
 class SpotifyProvider(BaseMetadataProvider):
-    """Spotify Web API provider for canonical streaming track data."""
-
     name: str = "spotify"
 
     def __init__(self, **kwargs: Any) -> None:
@@ -20,11 +16,9 @@ class SpotifyProvider(BaseMetadataProvider):
         self._token_expires_at: float = 0.0
 
     async def _ensure_token(self) -> str | None:
-        """Authenticate with Spotify API using client_credentials flow."""
         if not self.settings.spotify_client_id or not self.settings.spotify_client_secret:
             return None
 
-        # Return cached token if still valid (with 60s buffer)
         if self._access_token and time.monotonic() < self._token_expires_at - 60:
             return self._access_token
 
@@ -60,11 +54,9 @@ class SpotifyProvider(BaseMetadataProvider):
         fingerprint: str,
         duration: float,
     ) -> list[TrackMetadata]:
-        """Acoustic fingerprinting is not supported on Spotify; returns empty."""
         return []
 
     async def lookup_by_isrc(self, isrc: str) -> list[TrackMetadata]:
-        """Search Spotify tracks by ISRC identifier."""
         token = await self._ensure_token()
         if not token:
             return []
@@ -87,7 +79,6 @@ class SpotifyProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        """Search Spotify tracks by title, artist, and album query."""
         token = await self._ensure_token()
         if not token:
             return []
@@ -112,7 +103,6 @@ class SpotifyProvider(BaseMetadataProvider):
             return []
 
     def _parse_tracks(self, items: list[dict[str, Any]]) -> list[TrackMetadata]:
-        """Convert Spotify track objects into canonical TrackMetadata."""
         results: list[TrackMetadata] = []
         for item in items:
             name = item.get("name")

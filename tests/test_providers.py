@@ -1,5 +1,3 @@
-"""Unit and integration tests for async metadata providers with mocked HTTP responses."""
-
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -16,7 +14,6 @@ from flac_injector.providers.spotify import SpotifyProvider
 
 @pytest.fixture
 def mock_settings() -> Settings:
-    """Fixture providing testing settings."""
     return Settings(
         ACOUSTID_API_KEY="test_acoustid_key",
         SPOTIFY_CLIENT_ID="test_spot_id",
@@ -28,7 +25,6 @@ def mock_settings() -> Settings:
 
 @pytest.mark.asyncio
 async def test_musicbrainz_lookup_by_fingerprint(mock_settings: Settings) -> None:
-    """Test AcoustID fingerprint lookup parsing."""
     provider = MusicBrainzProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_acoustid_payload = {
@@ -76,7 +72,6 @@ async def test_musicbrainz_lookup_by_fingerprint(mock_settings: Settings) -> Non
 
 @pytest.mark.asyncio
 async def test_apple_itunes_lookup_and_art_upgrade(mock_settings: Settings) -> None:
-    """Test iTunes search parsing and 3000x3000px cover art URL upgrading."""
     provider = AppleITunesProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_itunes_payload = {
@@ -109,7 +104,6 @@ async def test_apple_itunes_lookup_and_art_upgrade(mock_settings: Settings) -> N
     assert track.date == "2009-09-22"
     assert track.genre == ["Dance"]
     assert track.explicit is False
-    # Check 3000x3000bb URL upgrade
     assert track.cover_art_url == "https://is1-ssl.mzstatic.com/image/thumb/Music/3000x3000bb.jpg"
     assert track.cover_art_width == 3000
     assert track.cover_art_height == 3000
@@ -118,7 +112,6 @@ async def test_apple_itunes_lookup_and_art_upgrade(mock_settings: Settings) -> N
 
 @pytest.mark.asyncio
 async def test_deezer_lookup_by_isrc(mock_settings: Settings) -> None:
-    """Test Deezer ISRC lookup parsing with BPM and uncompressed metadata."""
     provider = DeezerProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_deezer_payload = {
@@ -155,10 +148,8 @@ async def test_deezer_lookup_by_isrc(mock_settings: Settings) -> None:
 
 @pytest.mark.asyncio
 async def test_spotify_lookup_authenticated(mock_settings: Settings) -> None:
-    """Test Spotify API client credentials token caching and track search."""
     provider = SpotifyProvider(settings=mock_settings, rate_limit_delay=0.0)
 
-    # Mock token response
     mock_token_resp = httpx.Response(200, json={"access_token": "mock_tok_abc", "expires_in": 3600})
     mock_search_payload = {
         "tracks": {
@@ -203,7 +194,6 @@ async def test_spotify_lookup_authenticated(mock_settings: Settings) -> None:
 
 @pytest.mark.asyncio
 async def test_spotify_unconfigured_credentials() -> None:
-    """Test that Spotify gracefully returns empty list when no credentials exist."""
     empty_settings = Settings(SPOTIFY_CLIENT_ID=None, SPOTIFY_CLIENT_SECRET=None)
     provider = SpotifyProvider(settings=empty_settings)
 
@@ -214,7 +204,6 @@ async def test_spotify_unconfigured_credentials() -> None:
 
 @pytest.mark.asyncio
 async def test_base_fetch_cover_art(mock_settings: Settings) -> None:
-    """Test downloading cover art image bytes."""
     provider = AppleITunesProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_image_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF"
@@ -236,7 +225,6 @@ async def test_base_fetch_cover_art(mock_settings: Settings) -> None:
 
 @pytest.mark.asyncio
 async def test_discogs_lookup_by_query_with_release_detail(mock_settings: Settings) -> None:
-    """Test Discogs query search with full release details and artist sanitization."""
     provider = DiscogsProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_search_payload = {
@@ -292,11 +280,11 @@ async def test_discogs_lookup_by_query_with_release_detail(mock_settings: Settin
     assert len(results) == 1
     track = results[0]
     assert track.title == "Xtal"
-    assert track.artist == "Aphex Twin"  # Sanitized (2)
+    assert track.artist == "Aphex Twin"
     assert track.album == "Selected Ambient Works 85-92"
     assert track.track_number == "1"
     assert track.track_total == "2"
-    assert track.composer == "Richard D. James"  # Sanitized (2)
+    assert track.composer == "Richard D. James"
     assert track.genre == ["Electronic", "Ambient", "Techno"]
     assert track.barcode == "5413356611927"
     assert track.label == "Apollo"
@@ -307,7 +295,6 @@ async def test_discogs_lookup_by_query_with_release_detail(mock_settings: Settin
 
 @pytest.mark.asyncio
 async def test_discogs_unconfigured_token() -> None:
-    """Test that Discogs returns empty list when no token is configured."""
     empty_settings = Settings(DISCOGS_TOKEN=None)
     provider = DiscogsProvider(settings=empty_settings, rate_limit_delay=0.0)
 
@@ -322,7 +309,6 @@ async def test_discogs_unconfigured_token() -> None:
 
 @pytest.fixture
 def mock_odesli_payload() -> dict:
-    """Fixture returning sample Odesli/Songlink cross-platform API payload."""
     return {
         "entityUniqueId": "SPOTIFY_SONG::1jJci4qxiYcOHhQR247rEU",
         "userCountry": "US",
@@ -381,7 +367,6 @@ def mock_odesli_payload() -> dict:
 
 @pytest.mark.asyncio
 async def test_songlink_lookup_by_url(mock_settings: Settings, mock_odesli_payload: dict) -> None:
-    """Test Songlink resolution via streaming URL."""
     provider = SonglinkProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_resp = httpx.Response(200, json=mock_odesli_payload)
@@ -399,12 +384,10 @@ async def test_songlink_lookup_by_url(mock_settings: Settings, mock_odesli_paylo
     assert track.source_provider == "songlink"
     assert track.confidence_score >= 0.90
 
-    # Verify high-res 3000x3000px artwork upgrade from Apple Music entity
     assert track.cover_art_url == "https://is1-ssl.mzstatic.com/image/thumb/Music/3000x3000bb.jpg"
     assert track.cover_art_width == 3000
     assert track.cover_art_height == 3000
 
-    # Verify cross-platform link tagging
     assert track.extra_tags["SONGLINK_URL"] == "https://song.link/s/1jJci4qxiYcOHhQR247rEU"
     assert (
         track.extra_tags["SPOTIFY_URL"] == "https://open.spotify.com/track/1jJci4qxiYcOHhQR247rEU"
@@ -422,7 +405,6 @@ async def test_songlink_lookup_by_url(mock_settings: Settings, mock_odesli_paylo
 
 @pytest.mark.asyncio
 async def test_songlink_api_key_configuration(mock_odesli_payload: dict) -> None:
-    """Verify that SONGLINK_API_KEY is properly included in request parameters and headers."""
     settings = Settings(SONGLINK_API_KEY="my_secret_odesli_key")
     provider = SonglinkProvider(settings=settings, rate_limit_delay=0.0)
 
@@ -439,7 +421,6 @@ async def test_songlink_api_key_configuration(mock_odesli_payload: dict) -> None
 async def test_songlink_lookup_by_query_url_passthrough(
     mock_settings: Settings, mock_odesli_payload: dict
 ) -> None:
-    """Verify that when query is a URL, SonglinkProvider routes directly to lookup_by_url."""
     provider = SonglinkProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_resp = httpx.Response(200, json=mock_odesli_payload)
@@ -455,7 +436,6 @@ async def test_songlink_lookup_by_query_url_passthrough(
 async def test_songlink_lookup_by_query_text_fallback(
     mock_settings: Settings, mock_odesli_payload: dict
 ) -> None:
-    """Verify text queries find streaming URL on Deezer/iTunes and resolve via Songlink."""
     provider = SonglinkProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_deezer_search = {
@@ -486,7 +466,6 @@ async def test_songlink_lookup_by_query_text_fallback(
 
 @pytest.mark.asyncio
 async def test_songlink_lookup_by_isrc(mock_settings: Settings, mock_odesli_payload: dict) -> None:
-    """Verify that ISRC lookup queries Deezer for streaming link and resolves via Songlink."""
     provider = SonglinkProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_deezer_isrc = {
@@ -513,7 +492,6 @@ async def test_songlink_lookup_by_isrc(mock_settings: Settings, mock_odesli_payl
 
 @pytest.mark.asyncio
 async def test_songlink_error_handling(mock_settings: Settings) -> None:
-    """Verify that HTTP errors or empty responses return empty list safely."""
     provider = SonglinkProvider(settings=mock_settings, rate_limit_delay=0.0)
 
     mock_err_resp = httpx.Response(401, json={"code": "PUBLIC_API_ACCESS_DEPRECATED"})
@@ -521,7 +499,6 @@ async def test_songlink_error_handling(mock_settings: Settings) -> None:
         results = await provider.lookup_by_url("https://song.link/s/invalid")
     assert results == []
 
-    # Fingerprint always returns empty
     results_fp = await provider.lookup_by_fingerprint("dummy", 100.0)
     assert results_fp == []
     await provider.close()

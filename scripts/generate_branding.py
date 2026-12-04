@@ -1,4 +1,3 @@
-# scripts/generate_branding.py
 from __future__ import annotations
 
 import math
@@ -12,11 +11,9 @@ INSTALLER_DIR = TAURI_DIR / "installer"
 
 
 def create_master_icon(size: int = 1024) -> Image.Image:
-    """Render a 1024x1024 Apple-style squircle icon with a vinyl disc & acoustic waveform."""
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # 1. Outer Apple squircle base (Obsidian dark glass)
     pad = int(size * 0.06)
     radius = int(size * 0.225)
     draw.rounded_rectangle(
@@ -27,7 +24,6 @@ def create_master_icon(size: int = 1024) -> Image.Image:
         width=max(2, int(size * 0.008)),
     )
 
-    # 2. Ambient Apple Blue & Indigo radial glow layer
     glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(glow)
     gdraw.ellipse(
@@ -42,7 +38,6 @@ def create_master_icon(size: int = 1024) -> Image.Image:
     img = Image.alpha_composite(img, glow)
     draw = ImageDraw.Draw(img)
 
-    # 3. Concentric Lossless Disc grooves
     cx, cy = size // 2, size // 2
     for r_factor, alpha in [(0.34, 70), (0.28, 50), (0.22, 40)]:
         r = int(size * r_factor)
@@ -52,7 +47,6 @@ def create_master_icon(size: int = 1024) -> Image.Image:
             width=max(2, int(size * 0.005)),
         )
 
-    # 4. Acoustic Waveform Bars across the center
     bar_count = 11
     bar_width = int(size * 0.026)
     spacing = int(size * 0.046)
@@ -73,7 +67,6 @@ def create_master_icon(size: int = 1024) -> Image.Image:
 
 
 def generate_tauri_icons(master: Image.Image) -> None:
-    """Export all PNG, ICO, and ICNS files required by Tauri v2."""
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
     master.save(ICONS_DIR / "icon.png", format="PNG")
 
@@ -97,24 +90,20 @@ def generate_tauri_icons(master: Image.Image) -> None:
         resized = master.resize((px, px), Image.Resampling.LANCZOS)
         resized.save(ICONS_DIR / filename, format="PNG")
 
-    # Multi-resolution Windows .ico (16px to 256px)
     master.save(
         ICONS_DIR / "icon.ico",
         format="ICO",
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
 
-    # Apple .icns container
     master.save(ICONS_DIR / "icon.icns", format="ICNS")
     print(f"[+] Generated all Tauri v2 icons in {ICONS_DIR}")
 
 
 def create_studio_banner(width: int, height: int, master_icon: Image.Image, sidebar: bool) -> Image.Image:
-    """Create a 24-bit RGB BMP for NSIS or WiX installer surfaces."""
     canvas = Image.new("RGB", (width, height), (14, 15, 22))
     draw = ImageDraw.Draw(canvas)
 
-    # Subtle vertical/horizontal studio gradient
     for y in range(height):
         ratio = y / max(1, height - 1)
         r = int(14 + 8 * ratio)
@@ -122,7 +111,6 @@ def create_studio_banner(width: int, height: int, master_icon: Image.Image, side
         b = int(22 + 32 * ratio)
         draw.line([(0, y), (width, y)], fill=(r, g, b))
 
-    # Accent line along the border edge
     if sidebar:
         draw.line([(width - 1, 0), (width - 1, height)], fill=(10, 132, 255), width=2)
         icon_px = min(96, int(width * 0.56))
@@ -138,10 +126,8 @@ def create_studio_banner(width: int, height: int, master_icon: Image.Image, side
 
 
 def generate_installer_bitmaps(master: Image.Image) -> None:
-    """Export 24-bit RGB BMPs for NSIS (.exe) and WiX (.msi) installers."""
     INSTALLER_DIR.mkdir(parents=True, exist_ok=True)
 
-    # NSIS (.exe) bitmaps
     create_studio_banner(164, 314, master, sidebar=True).save(
         INSTALLER_DIR / "nsis-sidebar.bmp", format="BMP"
     )
@@ -149,7 +135,6 @@ def generate_installer_bitmaps(master: Image.Image) -> None:
         INSTALLER_DIR / "nsis-header.bmp", format="BMP"
     )
 
-    # WiX (.msi) bitmaps
     create_studio_banner(493, 312, master, sidebar=True).save(
         INSTALLER_DIR / "wix-dialog.bmp", format="BMP"
     )

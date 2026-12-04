@@ -1,5 +1,3 @@
-"""Unit tests for the flac_injector bridge module."""
-
 import json
 import subprocess
 import sys
@@ -18,7 +16,6 @@ from flac_injector.bridge import (
 
 
 def test_health_check():
-    """Verify system health inspection returns expected structure."""
     health = run_health_check()
     assert "python_version" in health
     assert "in_venv" in health
@@ -31,7 +28,6 @@ def test_health_check():
 
 
 def test_scan_command(tagged_flac: Path, untagged_flac: Path):
-    """Verify scan command serializes audio tracks and detects completeness."""
     res = run_scan_command([str(tagged_flac), str(untagged_flac)])
     assert res["total"] == 2
     assert res["complete"] == 1
@@ -45,7 +41,6 @@ def test_scan_command(tagged_flac: Path, untagged_flac: Path):
 
 
 def test_inspect_command(tagged_flac: Path):
-    """Verify inspect command retrieves Vorbis comments and base64 cover art."""
     res = run_inspect_command(str(tagged_flac), include_art_base64=True)
     assert res["filename"] == tagged_flac.name
     assert res["has_cover_art"] is True
@@ -55,7 +50,6 @@ def test_inspect_command(tagged_flac: Path):
 
 
 def test_env_settings_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Verify get_env_settings and save_env_settings modify .env safely."""
     monkeypatch.chdir(tmp_path)
     env_file = tmp_path / ".env"
     env_file.write_text("CONFIDENCE_THRESHOLD=0.75\n", encoding="utf-8")
@@ -83,7 +77,6 @@ def test_env_settings_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 @pytest.mark.asyncio
 async def test_dispatch_command_stdout(tagged_flac: Path, capsys: pytest.CaptureFixture):
-    """Verify dispatch_command prints NDJSON results to stdout."""
     await dispatch_command("inspect", {"path": str(tagged_flac), "include_art_base64": False})
     captured = capsys.readouterr()
     lines = [json.loads(line) for line in captured.out.strip().splitlines() if line.strip()]
@@ -94,7 +87,6 @@ async def test_dispatch_command_stdout(tagged_flac: Path, capsys: pytest.Capture
 
 
 def test_bridge_cli_execution(tagged_flac: Path):
-    """Verify running python -m flac_injector.bridge via subprocess."""
     proc = subprocess.run(
         [
             sys.executable,
@@ -116,7 +108,6 @@ def test_bridge_cli_execution(tagged_flac: Path):
 
 
 def test_bridge_stdin_execution(tagged_flac: Path):
-    """Verify running python -m flac_injector.bridge with '-' reading parameters via stdin."""
     proc = subprocess.run(
         [
             sys.executable,

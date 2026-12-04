@@ -1,5 +1,3 @@
-"""Mutagen FLAC and MP3 metadata and cover art injector with read-back verification."""
-
 import io
 from pathlib import Path
 from typing import Any
@@ -32,7 +30,7 @@ from flac_injector.models import PLACEHOLDER_TAG_VALUES, TrackMetadata, resolve_
 
 
 class InjectionError(Exception):
-    """Raised when metadata or cover art injection fails."""
+    pass
 
 
 def inject_metadata(
@@ -44,12 +42,10 @@ def inject_metadata(
     overwrite_art: bool = False,
     overwrite_tags: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
-    """Inject canonical metadata and cover art into a FLAC, MP3, or WAV audio file."""
     path = Path(file_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Target audio file not found: {path}")
 
-    # Ensure canonical album resolution across all file formats
     metadata.album = resolve_album_name(
         album=metadata.album,
         title=metadata.title,
@@ -83,7 +79,6 @@ def inject_metadata(
             "Please convert to FLAC first using 'flac-meta-injector convert'."
         )
     else:
-        # Default to FLAC injection for unknown extensions
         return _inject_flac(
             path,
             metadata,
@@ -104,7 +99,6 @@ def _inject_flac(
     overwrite_art: bool = False,
     overwrite_tags: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
-    """Inject Vorbis Comments and Picture block into a FLAC file."""
     try:
         audio = FLAC(str(path))
     except FLACNoHeaderError as e:
@@ -132,7 +126,6 @@ def _inject_flac(
         force_ow = overwrite_existing or (key_upper in clean_overwrite_tags)
         if not force_ow and key_upper in audio and audio[key_upper]:
             existing_vals = audio[key_upper]
-            # If all existing values are placeholders (e.g. "Unknown Album"), overwrite
             clean_existing = [
                 str(v).strip()
                 for v in existing_vals
@@ -140,7 +133,6 @@ def _inject_flac(
                 and str(v).strip().lower().strip("\"'") not in PLACEHOLDER_TAG_VALUES
             ]
             if clean_existing:
-                # Deduplicate existing tag values if they contain duplicate entries
                 seen_items: set[str] = set()
                 deduped: list[str] = []
                 for item in existing_vals:
@@ -155,7 +147,6 @@ def _inject_flac(
         audio[key_upper] = values
         tags_injected.append(key_upper)
 
-        # Clean conflicting legacy alias tags to prevent repeating metadata in players
         for alias in tag_aliases.get(key_upper, []):
             if alias in audio:
                 del audio[alias]
@@ -164,7 +155,6 @@ def _inject_flac(
     art_injected = False
     art_info: dict[str, Any] = {}
 
-    # Guard existing valid cover art meeting COVER_ART_MIN_RESOLUTION
     if art_data and not overwrite_existing and not overwrite_art:
         from flac_injector.config import get_settings
 
@@ -199,7 +189,7 @@ def _inject_flac(
                 depth = mode_to_depth.get(img.mode, 24)
 
             pic = Picture()
-            pic.type = 3  # Cover (front)
+            pic.type = 3  # Front cover
             pic.mime = mime
             pic.desc = "Front Cover"
             pic.width = width
@@ -207,12 +197,11 @@ def _inject_flac(
             pic.depth = depth
             pic.data = art_data
 
-            # Clear all pictures before adding the new verified Picture block
             audio.clear_pictures()
             audio.add_picture(pic)
             art_injected = True
 
-            # Clean legacy Vorbis comment picture tags that cause duplicate art display
+            # Clear legacy picture tags to avoid duplicate art.
             for legacy_pic in ("METADATA_BLOCK_PICTURE", "COVERART", "COVERARTMIME"):
                 if legacy_pic in audio:
                     del audio[legacy_pic]
@@ -231,7 +220,6 @@ def _inject_flac(
     except Exception as e:
         raise InjectionError(f"Failed to save FLAC metadata to disk: {path} ({e})") from e
 
-    # Immediate Read-Back Verification
     try:
         verify_audio = FLAC(str(path))
         verified_tags = (
@@ -271,7 +259,6 @@ def _apply_id3_tags(
     overwrite_art: bool,
     overwrite_tags: list[str] | set[str] | None = None,
 ) -> tuple[list[str], bool, dict[str, Any]]:
-    """Apply TrackMetadata frames and APIC cover art to an ID3 container."""
     id3_dict = metadata.to_id3_dict()
     tags_injected: list[str] = []
     clean_overwrite_tags = {t.upper() for t in overwrite_tags} if overwrite_tags else set()
@@ -302,7 +289,6 @@ def _apply_id3_tags(
             or (canonical in clean_overwrite_tags)
         )
         if not force_ow and frame_id in tags:
-            # Check if current frame value is a placeholder
             curr_text = getattr(tags[frame_id], "text", [])
             clean_curr = [
                 str(t).strip()
@@ -311,7 +297,7 @@ def _apply_id3_tags(
                 and str(t).strip().lower().strip("\"'") not in PLACEHOLDER_TAG_VALUES
             ]
             if clean_curr:
-                return  # Genuine frame value exists; preserve it
+                return
         if isinstance(value, list):
             seen_items: set[str] = set()
             dedup_val: list[str] = []
@@ -339,7 +325,6 @@ def _apply_id3_tags(
     set_frame(TCOM, "TCOM", id3_dict.get("TCOM"))
     set_frame(TPUB, "TPUB", id3_dict.get("TPUB"))
 
-    # Add TXXX frames
     for desc, val in id3_dict.get("TXXX", {}).items():
         frame_id = f"TXXX:{desc}"
         force_ow = (
@@ -352,12 +337,10 @@ def _apply_id3_tags(
         tags.add(TXXX(encoding=3, desc=desc, text=[str(val)]))
         tags_injected.append(frame_id)
 
-    # Inject APIC Front Cover
     art_data = cover_art_bytes or metadata.cover_art_bytes
     art_injected = False
     art_info: dict[str, Any] = {}
 
-    # Guard existing valid cover art meeting COVER_ART_MIN_RESOLUTION
     if art_data and not overwrite_existing and not overwrite_art:
         from flac_injector.config import get_settings
 
@@ -386,7 +369,6 @@ def _apply_id3_tags(
                 if mime == "image/jpg":
                     mime = "image/jpeg"
 
-            # Remove existing APIC cover frames cleanly
             try:
                 tags.delall("APIC")
             except Exception:
@@ -399,7 +381,7 @@ def _apply_id3_tags(
                 APIC(
                     encoding=3,
                     mime=mime,
-                    type=3,  # Cover front
+                    type=3,  # Front cover
                     desc="Front Cover",
                     data=art_data,
                 )
@@ -427,7 +409,6 @@ def _inject_mp3(
     overwrite_art: bool = False,
     overwrite_tags: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
-    """Inject ID3v2.4 frames and APIC cover art into an MP3 file."""
     try:
         audio = MP3(str(path), ID3=ID3)
     except MP3HeaderNotFoundError as e:
@@ -457,7 +438,6 @@ def _inject_mp3(
     except Exception as e:
         raise InjectionError(f"Failed to save MP3 ID3 tags to disk: {path} ({e})") from e
 
-    # Read-back verification
     try:
         verify_audio = MP3(str(path), ID3=ID3)
         vtags = verify_audio.tags or {}
@@ -496,7 +476,6 @@ def _inject_wav(
     overwrite_existing: bool,
     overwrite_art: bool = False,
 ) -> dict[str, Any]:
-    """Inject ID3v2.4 frames and APIC cover art into a WAV file."""
     try:
         audio = WAVE(str(path))
     except Exception as e:
@@ -526,7 +505,6 @@ def _inject_wav(
     except Exception as e:
         raise InjectionError(f"Failed to save WAV ID3 tags to disk: {path} ({e})") from e
 
-    # Read-back verification
     try:
         verify_audio = WAVE(str(path))
         vtags = verify_audio.tags or {}
@@ -551,7 +529,6 @@ def _inject_wav(
 
 
 def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str, Any]:
-    """Deduplicate embedded picture blocks and remove legacy picture tags from an audio file."""
     path = Path(file_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Target audio file not found: {path}")
@@ -567,7 +544,6 @@ def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str
         legacy_removed = []
         modified = False
 
-        # Clean legacy Vorbis comment picture tags
         if audio.tags:
             for tag in ["METADATA_BLOCK_PICTURE", "COVERART", "COVERARTMIME"]:
                 if tag in audio:
@@ -576,12 +552,9 @@ def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str
                         del audio[tag]
                     modified = True
 
-        # Deduplicate picture blocks
         if pics_before > 1:
-            # Pick the best front cover (type 3), or largest resolution/byte size
             front_pics = [p for p in audio.pictures if getattr(p, "type", None) == 3]
             best_pic = front_pics[0] if front_pics else audio.pictures[0]
-            # If multiple front pictures, pick the one with largest data
             if front_pics:
                 best_pic = max(front_pics, key=lambda p: len(getattr(p, "data", b"")))
 
@@ -618,7 +591,6 @@ def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str
         modified = False
 
         if pics_before > 1:
-            # Keep the primary front cover (type 3), or the first APIC frame
             front_apics = [tags[k] for k in apic_keys if getattr(tags[k], "type", None) == 3]
             best_apic = front_apics[0] if front_apics else tags[apic_keys[0]]
 

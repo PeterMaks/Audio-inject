@@ -1,5 +1,3 @@
-"""Canonical Pydantic models for FLAC metadata inspection, fingerprinting, and injection."""
-
 import re
 from pathlib import Path
 from typing import Any
@@ -74,7 +72,6 @@ _SPLIT_ARTISTS_RE = re.compile(
 
 
 def split_artists(raw: str | list[str] | None) -> list[str]:
-    """Split multi-artist strings/lists into distinct artists, preserving compound bands."""
     if not raw:
         return []
 
@@ -94,7 +91,7 @@ def split_artists(raw: str | list[str] | None) -> list[str]:
     if not text:
         return []
 
-    # Preserve known compound artist names using placeholder tokens
+    # Placeholder tokens protect compound band names during splitting.
     placeholders: dict[str, str] = {}
     for i, compound in enumerate(COMPOUND_ARTISTS):
         pattern = re.compile(re.escape(compound), re.IGNORECASE)
@@ -130,11 +127,6 @@ def resolve_album_name(
     is_single: bool = False,
     total_tracks: int | str | None = None,
 ) -> str:
-    """Resolve canonical album name:
-    1. If data provides an album that is not a placeholder or single marker, use it.
-    2. If it is a single (or album is missing/placeholder/marked 'Single'), use '{title} - Single'.
-    3. If both fail, label as 'Unknown Album'.
-    """
     clean_album = str(album).strip() if album is not None else ""
     clean_title = str(title).strip() if title is not None else ""
 
@@ -144,7 +136,6 @@ def resolve_album_name(
     is_placeholder = not album_lower or album_lower in PLACEHOLDER_TAG_VALUES
     is_single_marker = album_lower in ("single", "the single", "(single)", "- single", "[single]")
 
-    # Check track total for standalone single releases
     is_single_by_tracks = False
     if total_tracks is not None:
         try:
@@ -173,21 +164,16 @@ def resolve_album_name(
                 return target_name
             return f"{target_name} - Single"
 
-    # 1. Real Album Name from data (as per data provided by CSV / source)
     if has_valid_album:
         return clean_album
 
-    # 2. Labeled Single (if album was placeholder/missing but title exists)
     if has_valid_title:
         return f"{clean_title} - Single"
 
-    # 3. If both fail, fallback to "Unknown Album"
     return "Unknown Album"
 
 
 class TrackMetadata(BaseModel):
-    """Canonical representation of track metadata aggregated across providers."""
-
     title: str
     artist: str
     artists: list[str] = Field(default_factory=list)
@@ -208,20 +194,17 @@ class TrackMetadata(BaseModel):
     bpm: float | None = None
     explicit: bool | None = None
 
-    # Audio Database Identifiers
     acoustid_id: str | None = None
     musicbrainz_trackid: str | None = None
     musicbrainz_albumid: str | None = None
     musicbrainz_artistid: str | None = None
 
-    # Cover Art
     cover_art_url: str | None = None
     cover_art_bytes: bytes | None = None
     cover_art_mime: str | None = None
     cover_art_width: int | None = None
     cover_art_height: int | None = None
 
-    # Pipeline Provenance & Quality
     confidence_score: float = Field(default=0.0, ge=0.0, le=1.0)
     source_provider: str = "unknown"
     extra_tags: dict[str, str] = Field(default_factory=dict)
@@ -239,11 +222,9 @@ class TrackMetadata(BaseModel):
         return self
 
     def get_artists(self) -> list[str]:
-        """Return parsed list of distinct artists."""
         return self.artists if self.artists else split_artists(self.artist)
 
     def to_vorbis_comments(self) -> dict[str, list[str]]:
-        """Serialize canonical metadata into standardized Vorbis Comment tags."""
         comments: dict[str, list[str]] = {}
 
         def add_tag(key: str, val: str | None) -> None:
@@ -281,7 +262,6 @@ class TrackMetadata(BaseModel):
 
         if self.date:
             add_tag("DATE", self.date)
-            # If date contains a 4-digit year, set YEAR as well
             if len(self.date) >= 4 and self.date[:4].isdigit():
                 add_tag("YEAR", self.date[:4])
         elif self.year:
@@ -298,12 +278,11 @@ class TrackMetadata(BaseModel):
         add_tag("COMPOSER", self.composer)
 
         if self.bpm is not None:
-            # Round BPM to 1 decimal or integer string
             formatted_bpm = f"{self.bpm:.1f}" if self.bpm % 1 != 0 else f"{int(self.bpm)}"
             add_tag("BPM", formatted_bpm)
 
         if self.explicit is not None:
-            # 1 = Explicit, 2 = Clean, 0 = Unknown/None
+            # 1 = explicit, 2 = clean, 0 = unknown.
             add_tag("ITUNESADVISORY", "1" if self.explicit else "2")
 
         add_tag("ACOUSTID_ID", self.acoustid_id)
@@ -318,7 +297,6 @@ class TrackMetadata(BaseModel):
         return comments
 
     def to_id3_dict(self) -> dict[str, Any]:
-        """Serialize canonical metadata into ID3 frame representations."""
         frames: dict[str, Any] = {}
 
         artist_list = self.get_artists() or ([self.artist] if self.artist else [])
@@ -371,7 +349,6 @@ class TrackMetadata(BaseModel):
             bpm_str = f"{self.bpm:.1f}" if self.bpm % 1 != 0 else f"{int(self.bpm)}"
             frames["TBPM"] = bpm_str
 
-        # User Defined Text frames (TXXX)
         txxx: dict[str, str] = {}
         if self.musicbrainz_trackid:
             txxx["MusicBrainz Track Id"] = self.musicbrainz_trackid
@@ -391,8 +368,6 @@ class TrackMetadata(BaseModel):
 
 
 class ScanResult(BaseModel):
-    """Result of inspecting a local audio file for metadata completeness."""
-
     path: Path
     duration_seconds: float
     sample_rate: int
@@ -403,11 +378,9 @@ class ScanResult(BaseModel):
     has_cover_art: bool
     cover_art_info: dict[str, Any] | None = None
     is_incomplete: bool
-    audio_format: str = "flac"  # "flac", "mp3", "wav"
+    audio_format: str = "flac"
 
 
 class FingerprintResult(BaseModel):
-    """Result of acoustic fingerprinting via Chromaprint/AcoustID."""
-
     fingerprint: str
     duration: float

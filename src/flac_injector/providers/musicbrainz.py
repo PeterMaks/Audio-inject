@@ -5,7 +5,7 @@ from rapidfuzz import fuzz
 from flac_injector.models import TrackMetadata
 from flac_injector.providers.base import BaseMetadataProvider
 
-ACOUSTID_PUBLIC_KEY = "8XaBELgH"  # Standard open-source client key for AcoustID API
+ACOUSTID_PUBLIC_KEY = "8XaBELgH"  # Public AcoustID key
 
 
 def score_release(
@@ -13,16 +13,7 @@ def score_release(
     recording_artist: str,
     existing_albumartist: str | None = None,
 ) -> int:
-    """Rank releases deterministically to prevent compilation / Various Artists artwork bleeding.
-
-    Bonuses:
-      +50: Primary type is Album, status is Official, and release artist matches recording artist.
-      +35: Primary type is Single or EP, Official status, and matches recording artist.
-    Penalties:
-      -100: Secondary types include Compilation, Soundtrack, DJ-mix, Mixtape/Street,
-            OR release artist credit is 'Various Artists'
-            (unless user's existing tag explicitly specifies ALBUMARTIST = Various Artists).
-    """
+    # Ranks studio releases above compilations to avoid art bleed.
     score = 0
     rg = rel.get("releasegroup") or rel.get("release-group") or {}
     primary_type = (
@@ -92,13 +83,11 @@ def score_release(
 
 
 class MusicBrainzProvider(BaseMetadataProvider):
-    """Resolves track metadata via AcoustID API and MusicBrainz Web Service 2."""
-
     name: str = "musicbrainz"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        # MusicBrainz guidelines mandate a 1.0s rate limit between requests
+        # MusicBrainz requires 1 req/s.
         self.rate_limit_delay = max(1.0, self.rate_limit_delay)
 
     async def lookup_by_fingerprint(
@@ -106,7 +95,6 @@ class MusicBrainzProvider(BaseMetadataProvider):
         fingerprint: str,
         duration: float,
     ) -> list[TrackMetadata]:
-        """Query AcoustID lookup API with Chromaprint fingerprint and duration."""
         api_key = self.settings.acoustid_api_key or ACOUSTID_PUBLIC_KEY
         params = {
             "client": api_key,
@@ -161,7 +149,7 @@ class MusicBrainzProvider(BaseMetadataProvider):
                                     track_num = str(tracks[0].get("position", "1"))
                                 track_total = str(mediums[0].get("track_count", ""))
 
-                            # Cover art URL - never inject compilation art into solo tracks
+                            # Skip compilation art for solo tracks.
                             cover_url = (
                                 f"https://coverartarchive.org/release/{album_id}/front-500"
                                 if (album_id and rel_score >= 0)
@@ -204,7 +192,6 @@ class MusicBrainzProvider(BaseMetadataProvider):
             return []
 
     async def lookup_by_isrc(self, isrc: str) -> list[TrackMetadata]:
-        """Query MusicBrainz Web Service for recordings with matching ISRC."""
         url = f"https://musicbrainz.org/ws/2/isrc/{isrc}?inc=artist-credits+releases&fmt=json"
         try:
             resp = await self.request("GET", url)
@@ -285,7 +272,6 @@ class MusicBrainzProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        """Search MusicBrainz recordings by textual query."""
         query_parts = [f'recording:"{title}"']
         if artist:
             query_parts.append(f'artist:"{artist}"')

@@ -1,5 +1,3 @@
-"""Audio file inspection and missing-tag detection for FLAC, MP3, and WAV files."""
-
 import io
 from pathlib import Path
 from typing import Any
@@ -13,21 +11,19 @@ from PIL import Image
 
 from flac_injector.models import PLACEHOLDER_TAG_VALUES, ScanResult, split_artists
 
-# Tags considered essential for a complete music collection
 CORE_TAGS = {"TITLE", "ARTIST", "ALBUM"}
 RECOMMENDED_TAGS = {"TRACKNUMBER", "DATE", "GENRE"}
 SUPPORTED_EXTENSIONS = {".flac", ".mp3", ".wav", ".wave", ".aiff", ".aif"}
 
 
 class AudioScannerError(Exception):
-    """Raised when an error occurs while scanning an audio file."""
+    pass
 
 
-FLACScannerError = AudioScannerError  # Backward-compatibility alias
+FLACScannerError = AudioScannerError  # Alias
 
 
 def inspect_audio(file_path: Path | str) -> ScanResult:
-    """Inspect an audio file (FLAC, MP3, WAV) and return metadata completeness status."""
     path = Path(file_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"File not found: {path}")
@@ -40,17 +36,14 @@ def inspect_audio(file_path: Path | str) -> ScanResult:
     elif ext in {".wav", ".wave", ".aiff", ".aif"}:
         return _inspect_wav(path)
     else:
-        # Fall back to FLAC inspection if unknown extension
         return _inspect_flac(path)
 
 
 def inspect_flac(file_path: Path | str) -> ScanResult:
-    """Inspect a single FLAC file. Kept for backward compatibility."""
     return inspect_audio(file_path)
 
 
 def _inspect_flac(path: Path) -> ScanResult:
-    """Inspect a FLAC file using Mutagen."""
     try:
         audio = FLAC(str(path))
     except FLACNoHeaderError as e:
@@ -109,7 +102,6 @@ def _inspect_flac(path: Path) -> ScanResult:
 
 
 def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, Any] | None]:
-    """Extract canonical tag mappings and cover art info from ID3 tags."""
     existing_tags: dict[str, list[str]] = {}
     has_cover_art = False
     cover_info: dict[str, Any] | None = None
@@ -135,7 +127,6 @@ def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, 
     }
 
     for frame_key, frame_obj in tags.items():
-        # Check APIC frames for cover art
         if frame_key.startswith("APIC"):
             data = getattr(frame_obj, "data", b"")
             mime = getattr(frame_obj, "mime", "image/jpeg")
@@ -157,7 +148,6 @@ def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, 
             }
             continue
 
-        # Check TXXX frames for MusicBrainz / AcoustID tags
         if frame_key.startswith("TXXX"):
             desc = getattr(frame_obj, "desc", "").lower()
             text = getattr(frame_obj, "text", [])
@@ -173,7 +163,6 @@ def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, 
                     existing_tags["ACOUSTID_ID"] = [val]
             continue
 
-        # Standard text frames
         prefix = frame_key[:4]
         if prefix in id3_map:
             canonical_name = id3_map[prefix]
@@ -183,7 +172,6 @@ def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, 
             else:
                 vals = [str(text_vals).strip()] if str(text_vals).strip() else []
             if vals:
-                # Clean TRCK like "1/14" -> tracknumber "1"
                 if canonical_name == "TRACKNUMBER" and "/" in vals[0]:
                     parts = vals[0].split("/", 1)
                     existing_tags["TRACKNUMBER"] = [parts[0].strip()]
@@ -197,7 +185,6 @@ def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, 
 
 
 def _inspect_mp3(path: Path) -> ScanResult:
-    """Inspect an MP3 file using Mutagen."""
     try:
         audio = MP3(str(path), ID3=ID3)
     except MP3HeaderNotFoundError as e:
@@ -209,7 +196,7 @@ def _inspect_mp3(path: Path) -> ScanResult:
     duration = float(getattr(info, "length", 0.0))
     sample_rate = int(getattr(info, "sample_rate", 0))
     channels = int(getattr(info, "channels", 0))
-    bits_per_sample = 16  # MP3 decoded PCM standard
+    bits_per_sample = 16
 
     existing_tags, has_cover_art, cover_info = _extract_id3_tags(audio.tags)
     missing_fields = _detect_missing_fields(existing_tags)
@@ -231,7 +218,6 @@ def _inspect_mp3(path: Path) -> ScanResult:
 
 
 def _inspect_wav(path: Path) -> ScanResult:
-    """Inspect a WAV audio file."""
     try:
         audio = WAVE(str(path))
     except Exception as e:
@@ -263,7 +249,6 @@ def _inspect_wav(path: Path) -> ScanResult:
 
 
 def _detect_missing_fields(existing_tags: dict[str, list[str]]) -> list[str]:
-    """Identify which core and recommended tags are missing or set to unknown placeholders."""
     missing: list[str] = []
     for tag in CORE_TAGS | RECOMMENDED_TAGS:
         if tag not in existing_tags or not existing_tags[tag]:
@@ -271,7 +256,6 @@ def _detect_missing_fields(existing_tags: dict[str, list[str]]) -> list[str]:
                 continue
             missing.append(tag)
         else:
-            # Check if all values for this tag are empty or placeholders (e.g. "Unknown Album")
             clean_vals = [
                 str(v).strip()
                 for v in existing_tags[tag]
@@ -283,7 +267,6 @@ def _detect_missing_fields(existing_tags: dict[str, list[str]]) -> list[str]:
 
 
 def scan_path(target_path: Path | str, recursive: bool = True) -> list[ScanResult]:
-    """Scan a single file or a directory of audio files (FLAC, MP3, WAV)."""
     path = Path(target_path).resolve()
     results: list[ScanResult] = []
 

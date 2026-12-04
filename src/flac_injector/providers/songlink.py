@@ -1,5 +1,3 @@
-"""Songlink / Odesli metadata provider for streaming links and track resolution."""
-
 import re
 import urllib.parse
 from typing import Any
@@ -9,8 +7,6 @@ from flac_injector.providers.base import BaseMetadataProvider
 
 
 class SonglinkProvider(BaseMetadataProvider):
-    """Songlink (Odesli) provider resolving tracks across streaming services."""
-
     name: str = "songlink"
     PRIMARY_API_URL: str = "https://api.song.link/v1-alpha.1/links"
     FALLBACK_API_URL: str = "https://api.odesli.co/v1-alpha.1/links"
@@ -20,14 +16,12 @@ class SonglinkProvider(BaseMetadataProvider):
         self.rate_limit_delay = 0.5
 
     def _get_request_params(self, url: str) -> dict[str, str]:
-        """Construct query parameters including optional user API key."""
         params: dict[str, str] = {"url": url}
         if self.settings.songlink_api_key:
             params["key"] = self.settings.songlink_api_key
         return params
 
     def _get_request_headers(self) -> dict[str, str]:
-        """Construct authentication and polite request headers."""
         headers: dict[str, str] = {}
         if self.settings.songlink_api_key:
             key = self.settings.songlink_api_key.strip()
@@ -36,7 +30,6 @@ class SonglinkProvider(BaseMetadataProvider):
         return headers
 
     async def lookup_by_url(self, url: str) -> list[TrackMetadata]:
-        """Resolve metadata by streaming platform or Songlink/Odesli URL."""
         clean_url = url.strip()
         if not clean_url:
             return []
@@ -47,7 +40,6 @@ class SonglinkProvider(BaseMetadataProvider):
         params = self._get_request_params(clean_url)
         headers = self._get_request_headers()
 
-        # Try primary endpoint, fallback to alternate domain on network/connection failure
         payload: dict[str, Any] | None = None
         for endpoint in (self.PRIMARY_API_URL, self.FALLBACK_API_URL):
             try:
@@ -69,12 +61,10 @@ class SonglinkProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        """Resolve metadata by query, delegating to URL resolution if a link is detected."""
         q_strip = title.strip()
         if q_strip.startswith(("http://", "https://", "song.link", "odesli.co")):
             return await self.lookup_by_url(q_strip)
 
-        # Step A: Discover streaming URL via Deezer public search
         query = f'"{title}"'
         if artist:
             query += f' "{artist}"'
@@ -91,7 +81,6 @@ class SonglinkProvider(BaseMetadataProvider):
         except Exception:
             pass
 
-        # Step B: Discover streaming URL via iTunes public search fallback
         term = f"{title} {artist or ''}".strip()
         itunes_url = (
             f"https://itunes.apple.com/search?term={urllib.parse.quote(term)}&entity=song&limit=1"
@@ -109,8 +98,6 @@ class SonglinkProvider(BaseMetadataProvider):
         return []
 
     async def lookup_by_isrc(self, isrc: str) -> list[TrackMetadata]:
-        """Resolve metadata by ISRC by locating platform link and querying Songlink."""
-        # Query Deezer by ISRC to get streaming track link
         url = f"https://api.deezer.com/track/isrc:{isrc.strip()}"
         try:
             resp = await self.request("GET", url)
@@ -123,7 +110,6 @@ class SonglinkProvider(BaseMetadataProvider):
         except Exception:
             pass
 
-        # Query iTunes by ISRC fallback
         itunes_url = (
             f"https://itunes.apple.com/search?term={urllib.parse.quote(isrc.strip())}"
             f"&media=music&entity=song&limit=1"
@@ -145,11 +131,9 @@ class SonglinkProvider(BaseMetadataProvider):
         fingerprint: str,
         duration: float,
     ) -> list[TrackMetadata]:
-        """Fingerprinting is not supported by Songlink; returns empty list."""
         return []
 
     def _parse_payload(self, data: dict[str, Any]) -> list[TrackMetadata]:
-        """Parse Odesli/Songlink JSON response into canonical TrackMetadata."""
         entity_unique_id = data.get("entityUniqueId")
         entities: dict[str, Any] = data.get("entitiesByUniqueId", {})
         links_by_platform: dict[str, Any] = data.get("linksByPlatform", {})
@@ -158,7 +142,6 @@ class SonglinkProvider(BaseMetadataProvider):
         if not entities:
             return []
 
-        # Find primary entity
         primary_entity = entities.get(entity_unique_id) if entity_unique_id else None
         if not primary_entity or not primary_entity.get("title"):
             for ent in entities.values():
@@ -174,7 +157,6 @@ class SonglinkProvider(BaseMetadataProvider):
         if not title:
             return []
 
-        # Check for album name across entities
         album = "Unknown Album"
         for ent in entities.values():
             if isinstance(ent, dict):
@@ -190,7 +172,6 @@ class SonglinkProvider(BaseMetadataProvider):
                     album = str(cand_album).strip()
                     break
 
-        # Select highest quality artwork candidate
         best_art_url: str | None = None
         best_width: int | None = None
         best_height: int | None = None
@@ -203,7 +184,6 @@ class SonglinkProvider(BaseMetadataProvider):
             if not thumb:
                 continue
 
-            # If iTunes / Apple Music image URL, upgrade to maximum resolution (3000x3000)
             if "mzstatic.com" in thumb or "apple.com" in thumb:
                 upgraded = re.sub(r"/\d+x\d+bb\.", "/3000x3000bb.", thumb)
                 best_art_url = upgraded
@@ -221,7 +201,6 @@ class SonglinkProvider(BaseMetadataProvider):
                 best_height = h
                 best_pixel_count = pixel_count
 
-        # Build cross-platform URL tags
         extra_tags: dict[str, str] = {}
         if page_url:
             extra_tags["SONGLINK_URL"] = page_url
@@ -245,7 +224,6 @@ class SonglinkProvider(BaseMetadataProvider):
         if "YOUTUBE_URL" not in extra_tags and "YOUTUBE_MUSIC_URL" in extra_tags:
             extra_tags["YOUTUBE_URL"] = extra_tags["YOUTUBE_MUSIC_URL"]
 
-        # Check for ISRC identifier if available
         isrc = None
         for ent in entities.values():
             if isinstance(ent, dict) and ent.get("isrc"):

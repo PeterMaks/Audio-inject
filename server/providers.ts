@@ -248,10 +248,7 @@ export async function lookupSonglink(
   ];
 }
 
-/**
- * Deterministic fallback catalog used ONLY when live external provider calls return empty
- * (e.g. if outbound HTTP is restricted in an isolated environment).
- */
+// Offline fallback when external providers return nothing.
 const OFFLINE_FALLBACK_CATALOG: TrackMetadataCandidate[] = [
   {
     title: "One More Time",
@@ -354,7 +351,6 @@ export function lookupOfflineFallback(
 export async function fetchCoverArtBytes(
   coverArtUrl: string
 ): Promise<{ bytes: Buffer; mime: string } | null> {
-  // Try requested URL, and if it's a huge 3000px iTunes image that fails or times out, fall back to 1200px
   const urlsToTry = [coverArtUrl];
   if (coverArtUrl.includes("/3000x3000bb.")) {
     urlsToTry.push(coverArtUrl.replace("/3000x3000bb.", "/1200x1200bb."));
@@ -369,22 +365,18 @@ export async function fetchCoverArtBytes(
       const mime = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg";
       return { bytes: Buffer.from(arr), mime };
     } catch {
-      // Try next fallback size
     }
   }
   return null;
 }
 
-/**
- * Pure-JS JPEG & PNG header dimension reader (zero native dependencies).
- */
 export function readImageDimensions(
   buf: Buffer,
   mime: string
 ): { width: number; height: number } {
   if (buf.length < 24) return { width: 0, height: 0 };
 
-  // PNG: signature 89 50 4E 47 0D 0A 1A 0A, IHDR width at offset 16, height at 20
+  // PNG IHDR width at byte 16, height at byte 20.
   if (
     mime.includes("png") ||
     (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47)
@@ -395,7 +387,7 @@ export function readImageDimensions(
     };
   }
 
-  // JPEG: scan SOF0..SOF3 / SOF5..SOF7 / SOF9..SOF11 / SOF13..SOF15 markers
+  // JPEG SOF markers hold image dimensions.
   if (buf[0] === 0xff && buf[1] === 0xd8) {
     let offset = 2;
     while (offset + 9 < buf.length) {

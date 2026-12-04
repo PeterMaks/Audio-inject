@@ -1,5 +1,3 @@
-"""Apple iTunes Search API provider with 3000x3000 ultra high-resolution cover art."""
-
 import re
 from typing import Any
 
@@ -8,19 +6,15 @@ from flac_injector.providers.base import BaseMetadataProvider
 
 
 class AppleITunesProvider(BaseMetadataProvider):
-    """Zero-authentication iTunes Search API provider for rich tags and 3000x3000 art."""
-
     name: str = "apple_itunes"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.rate_limit_delay = 0.3  # Polite rate limit for iTunes API
+        self.rate_limit_delay = 0.3
 
     def _upgrade_cover_art_url(self, raw_url: str | None, resolution: int = 3000) -> str | None:
-        """Upgrade iTunes thumbnail artwork URL to maximum resolution (up to 3000x3000)."""
         if not raw_url:
             return None
-        # Replace /100x100bb.jpg or /60x60bb.jpg with /{resolution}x{resolution}bb.jpg
         return re.sub(r"/\d+x\d+bb\.", f"/{resolution}x{resolution}bb.", raw_url)
 
     async def lookup_by_fingerprint(
@@ -28,11 +22,9 @@ class AppleITunesProvider(BaseMetadataProvider):
         fingerprint: str,
         duration: float,
     ) -> list[TrackMetadata]:
-        """AcoustID is not natively supported by iTunes; returns empty list."""
         return []
 
     async def lookup_by_isrc(self, isrc: str) -> list[TrackMetadata]:
-        """Search iTunes for songs matching ISRC."""
         url = f"https://itunes.apple.com/search?term={isrc}&media=music&entity=song&limit=5"
         try:
             resp = await self.request("GET", url)
@@ -49,7 +41,6 @@ class AppleITunesProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        """Search iTunes song catalog by title and artist."""
         search_terms = [title]
         if artist:
             search_terms.append(artist)
@@ -78,7 +69,6 @@ class AppleITunesProvider(BaseMetadataProvider):
             return []
 
     def _parse_results(self, items: list[dict[str, Any]]) -> list[TrackMetadata]:
-        """Convert iTunes JSON search results into canonical TrackMetadata."""
         results: list[TrackMetadata] = []
         for item in items:
             raw_title = item.get("trackName")
@@ -91,7 +81,6 @@ class AppleITunesProvider(BaseMetadataProvider):
             raw_date = item.get("releaseDate")
             date_str = raw_date[:10] if raw_date and len(raw_date) >= 10 else None
 
-            # High-res cover art transformation
             raw_art = item.get("artworkUrl100")
             high_res_art = self._upgrade_cover_art_url(raw_art, resolution=3000)
 

@@ -1,9 +1,3 @@
-"""Async JSON-Lines IPC bridge for flac-meta-injector.
-
-Used by the Tauri v2 Rust backend to execute operations and stream real-time
-progress events to the desktop interface.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -37,7 +31,6 @@ from flac_injector.spotify_import import load_spotify_data, match_file_to_spotif
 from flac_injector.subprocess_patch import install_windows_headless_subprocess_patch
 from flac_injector.writer import inject_metadata
 
-# Ensure all child subprocesses on Windows are silent and detached from console
 install_windows_headless_subprocess_patch()
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -60,10 +53,8 @@ warnings.filterwarnings("ignore")
 
 
 def bootstrap_bundled_binaries() -> None:
-    """When frozen via PyInstaller, point PATH and FPCALC_PATH to sibling sidecars."""
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
-        # Prepend the directory containing flac-bridge.exe, ffmpeg.exe, and fpcalc.exe to PATH
         current_path = os.environ.get("PATH", "")
         os.environ["PATH"] = f"{exe_dir}{os.pathsep}{current_path}"
 
@@ -73,7 +64,7 @@ def bootstrap_bundled_binaries() -> None:
 
         if bundled_fpcalc.exists():
             os.environ["FPCALC_PATH"] = str(bundled_fpcalc)
-            os.environ["FPCALC"] = str(bundled_fpcalc)  # Used by pyacoustid
+            os.environ["FPCALC"] = str(bundled_fpcalc)  # Used by pyacoustid.
         if bundled_ffmpeg.exists():
             os.environ["FFMPEG_PATH"] = str(bundled_ffmpeg)
 
@@ -84,13 +75,11 @@ _EVENT_HOOK: Any = None
 
 
 def set_event_hook(hook: Any) -> None:
-    """Set an optional external hook (e.g. WebSocket dispatcher) for emitted events."""
     global _EVENT_HOOK
     _EVENT_HOOK = hook
 
 
 def emit_event(event: dict[str, Any]) -> None:
-    """Print a single newline-delimited JSON object to stdout and flush."""
     if _EVENT_HOOK is not None:
         try:
             _EVENT_HOOK(event)
@@ -112,7 +101,6 @@ def emit_progress(
     message: str,
     extra: dict[str, Any] | None = None,
 ) -> None:
-    """Emit a standardized progress event."""
     payload: dict[str, Any] = {
         "type": "progress",
         "stage": stage,
@@ -126,12 +114,10 @@ def emit_progress(
 
 
 def emit_result(action: str, data: Any) -> None:
-    """Emit a standardized result event."""
     emit_event({"type": "result", "action": action, "data": data})
 
 
 def emit_error(message: str, file: str | None = None, action: str | None = None) -> None:
-    """Emit a standardized error event."""
     emit_event(
         {
             "type": "error",
@@ -143,7 +129,6 @@ def emit_error(message: str, file: str | None = None, action: str | None = None)
 
 
 def serialize_scan_result(res: ScanResult) -> dict[str, Any]:
-    """Convert a ScanResult to a JSON-serializable dictionary."""
     return {
         "path": str(res.path),
         "filename": res.path.name,
@@ -161,7 +146,6 @@ def serialize_scan_result(res: ScanResult) -> dict[str, Any]:
 
 
 def find_fpcalc_binary() -> str | None:
-    """Find fpcalc executable path."""
     settings = get_settings()
     binary = settings.fpcalc_path
     found = shutil.which(binary) or (Path(binary).exists() and binary)
@@ -178,7 +162,6 @@ def find_fpcalc_binary() -> str | None:
 
 
 def run_health_check() -> dict[str, Any]:
-    """Inspect system health, toolchains, and credential availability."""
     settings = get_settings()
 
     ffmpeg_bin: str | None = None
@@ -228,7 +211,6 @@ def run_scan_command(
     recursive: bool = True,
     only_incomplete: bool = False,
 ) -> dict[str, Any]:
-    """Execute scan across a list of paths."""
     all_results: list[dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -261,7 +243,6 @@ def run_scan_command(
 
 
 def extract_embedded_art_data_url(file_path: Path) -> str | None:
-    """Extract embedded front cover art and encode as a data URL."""
     ext = file_path.suffix.lower()
     try:
         if ext == ".flac":
@@ -290,7 +271,6 @@ def extract_embedded_art_data_url(file_path: Path) -> str | None:
 
 
 def run_inspect_command(path_str: str, include_art_base64: bool = True) -> dict[str, Any]:
-    """Inspect detailed tags, properties, and cover art blocks of an audio file."""
     path = Path(path_str).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"File not found: {path}")
@@ -307,7 +287,6 @@ def run_inspect_command(path_str: str, include_art_base64: bool = True) -> dict[
 
 
 def run_fingerprint_command(path_str: str) -> dict[str, Any]:
-    """Generate Chromaprint fingerprint and parse filename heuristics."""
     path = Path(path_str).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"File not found: {path}")
@@ -325,7 +304,6 @@ def run_fingerprint_command(path_str: str) -> dict[str, Any]:
 
 
 def serialize_track_metadata(meta: TrackMetadata) -> dict[str, Any]:
-    """Convert TrackMetadata to a JSON dictionary."""
     data = meta.model_dump(exclude={"cover_art_bytes"})
     data["vorbis_comments"] = meta.to_vorbis_comments()
     data["id3_frames"] = meta.to_id3_dict()
@@ -341,7 +319,6 @@ async def run_inject_command(
     recursive: bool = True,
     song_link: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve and inject metadata across multiple audio tracks with live progress."""
     settings = get_settings()
     allowed_exts = {".flac", ".mp3"}
     if convert_wav:
@@ -360,7 +337,6 @@ async def run_inject_command(
                 if candidate.is_file() and candidate.suffix.lower() in allowed_exts:
                     target_files.append(candidate)
 
-    # Deduplicate while preserving order
     seen_files: set[str] = set()
     audio_files: list[Path] = []
     for f in target_files:
@@ -408,7 +384,6 @@ async def run_inject_command(
             try:
                 scan_res = inspect_audio(file_path)
 
-                # WAV Conversion
                 if scan_res.audio_format in ("wav", "wave", "aiff", "aif"):
                     if not convert_wav:
                         emit_progress(
@@ -461,7 +436,6 @@ async def run_inject_command(
                     )
                     continue
 
-                # Stage 1: Fingerprint
                 emit_progress(
                     stage="fingerprint",
                     file=str(file_path),
@@ -502,7 +476,6 @@ async def run_inject_command(
                     (p for p in providers if getattr(p, "name", "") == "songlink"), None
                 )
 
-                # Stage 1.5: Direct Song Link / Streaming URL lookup
                 direct_url = song_link
                 if not direct_url:
                     for tag_key in ("SONGLINK", "URL", "WWWAUDIOFILE", "COMMENT", "DESCRIPTION"):
@@ -545,7 +518,6 @@ async def run_inject_command(
                             }
                         )
 
-                # Stage 2: AcoustID & MusicBrainz
                 emit_progress(
                     stage="acoustid",
                     file=str(file_path),
@@ -567,7 +539,6 @@ async def run_inject_command(
                             }
                         )
 
-                # Stage 3: ISRC or Query search across providers
                 isrc = next((c.isrc for c in all_candidates if c.isrc), None)
                 if isrc:
                     emit_progress(
@@ -621,7 +592,6 @@ async def run_inject_command(
                             if isinstance(r, list):
                                 all_candidates.extend(r)
 
-                # Stage 4: Waterfall Aggregation
                 emit_progress(
                     stage="merge",
                     file=str(file_path),
@@ -652,7 +622,6 @@ async def run_inject_command(
                     )
                     continue
 
-                # Stage 5: Cover Art Fetch
                 art_bytes = None
                 art_mime = None
                 if best.cover_art_url and (not scan_res.has_cover_art or overwrite):
@@ -684,7 +653,6 @@ async def run_inject_command(
                                 )
                                 break
 
-                # Stage 6: Inject
                 if dry_run:
                     emit_progress(
                         stage="dry_run",
@@ -776,7 +744,6 @@ async def run_match_spotify_command(
     convert_wav: bool = True,
     recursive: bool = True,
 ) -> dict[str, Any]:
-    """Match audio files against a Spotify CSV or JSON export and fill metadata gaps."""
     spotify_file = Path(data_path).resolve()
     if not spotify_file.exists():
         raise FileNotFoundError(f"Spotify data file not found: {data_path}")
@@ -1000,7 +967,6 @@ async def run_convert_command(
     dry_run: bool = False,
     recursive: bool = True,
 ) -> dict[str, Any]:
-    """Convert uncompressed audio files (WAV, AIFF) to FLAC."""
     wav_exts = {".wav", ".wave", ".aiff", ".aif"}
     source_files: list[Path] = []
     out_dir_path = Path(output_dir).resolve() if output_dir else None
@@ -1017,7 +983,6 @@ async def run_convert_command(
                 if candidate.is_file() and candidate.suffix.lower() in wav_exts:
                     source_files.append(candidate)
 
-    # Deduplicate
     seen: set[str] = set()
     unique_sources: list[Path] = []
     for f in source_files:
@@ -1134,7 +1099,6 @@ async def run_convert_command(
 
 
 def get_env_file_path() -> Path:
-    """Resolve .env location deterministically: cwd if present, otherwise repo root."""
     cwd_env = Path(".env")
     if cwd_env.is_file():
         return cwd_env
@@ -1147,7 +1111,6 @@ def get_env_file_path() -> Path:
 
 
 def get_env_settings() -> dict[str, Any]:
-    """Read .env configuration file and return raw and active settings."""
     env_path = get_env_file_path()
     raw_lines: dict[str, str] = {}
     if env_path.is_file():
@@ -1184,7 +1147,6 @@ def get_env_settings() -> dict[str, Any]:
 
 
 def save_env_settings(updates: dict[str, Any]) -> dict[str, Any]:
-    """Save or update .env key-value pairs while preserving formatting."""
     env_path = get_env_file_path()
     lines: list[str] = []
     if env_path.is_file():
@@ -1204,7 +1166,6 @@ def save_env_settings(updates: dict[str, Any]) -> dict[str, Any]:
                 continue
         new_lines.append(line)
 
-    # Append any keys that weren't already in the file
     for k, v in updates.items():
         if k not in keys_written:
             new_lines.append(f"{k}={v}")
@@ -1216,7 +1177,6 @@ def save_env_settings(updates: dict[str, Any]) -> dict[str, Any]:
 
 
 async def dispatch_command(action: str, params: dict[str, Any]) -> None:
-    """Dispatch a single command and emit result or error."""
     try:
         if action == "health":
             res = await asyncio.to_thread(run_health_check)
@@ -1308,9 +1268,6 @@ async def dispatch_command(action: str, params: dict[str, Any]) -> None:
 
 
 def main() -> None:
-    """CLI and Stdio entry point for the Python bridge."""
-    # Scenario A: Invocation with command-line arguments:
-    # python -m flac_injector.bridge <action> '[json_payload]' OR '-' to read from stdin
     if len(sys.argv) > 1 and sys.argv[1] not in ("--interactive", "-i"):
         action = sys.argv[1]
         params: dict[str, Any] = {}
@@ -1341,7 +1298,6 @@ def main() -> None:
         asyncio.run(dispatch_command(action, params))
         return
 
-    # Scenario B: Stdio stream loop (reads NDJSON commands from stdin)
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:

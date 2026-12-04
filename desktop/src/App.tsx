@@ -1,14 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
-  Plus,
+  ArrowLeft,
+  ArrowsClockwise,
+  CheckCircle,
+  Compass,
+  Disc,
   FolderPlus,
-  CheckCircle2,
-  AlertCircle,
+  ListChecks,
+  Plus,
+  Trash,
+  WarningCircle,
   X,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { Titlebar } from "./components/Titlebar";
 import { Sidebar, ActiveTab } from "./components/Sidebar";
 import { DropZone } from "./components/DropZone";
@@ -44,27 +48,60 @@ interface AppleToast {
   message: string;
 }
 
+type ViewMode = "landing" | "studio" | "notFound";
+
 const MAX_INSPECT_CACHE = 50;
 
+function resolveInitialViewMode(
+  search: string,
+  hash: string,
+  pathname: string = "/"
+): ViewMode {
+  if (shouldAutostartStudio(search, hash)) {
+    return "studio";
+  }
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  if (normalizedPath !== "/" && normalizedPath !== "/index.html") {
+    return "notFound";
+  }
+  const params = new URLSearchParams(search);
+  const viewParam = params.get("view")?.toLowerCase();
+  const normalizedHash = hash.toLowerCase();
+
+  if (
+    viewParam === "404" ||
+    normalizedHash === "#404" ||
+    (viewParam && viewParam !== "landing" && viewParam !== "studio")
+  ) {
+    return "notFound";
+  }
+  return "landing";
+}
+
 export const App: React.FC = () => {
-  const [viewMode, setViewMode] = useState<"landing" | "studio">(() =>
-    typeof window !== "undefined" &&
-    shouldAutostartStudio(window.location.search, window.location.hash)
-      ? "studio"
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    typeof window !== "undefined"
+      ? resolveInitialViewMode(
+          window.location.search,
+          window.location.hash,
+          window.location.pathname
+        )
       : "landing"
   );
   const [activeTab, setActiveTab] = useState<ActiveTab>("scan");
   const [scannedItems, setScannedItems] = useState<ScanItem[]>([]);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [inspectedItem, setInspectedItem] = useState<ScanItem | null>(null);
-  const [ambientArtUrl, setAmbientArtUrl] = useState<string | null>(null);
   const [recursiveScan, setRecursiveScan] = useState<boolean>(true);
+  const [confirmClear, setConfirmClear] = useState<boolean>(false);
 
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isInjecting, setIsInjecting] = useState<boolean>(false);
   const [isConverting, setIsConverting] = useState<boolean>(false);
 
-  const [currentProgress, setCurrentProgress] = useState<ProgressEvent | null>(null);
+  const [currentProgress, setCurrentProgress] = useState<ProgressEvent | null>(
+    null
+  );
   const [injectResults, setInjectResults] = useState<InjectItemResult[]>([]);
   const [convertResults, setConvertResults] = useState<ConvertItemResult[]>([]);
   const [toast, setToast] = useState<AppleToast | null>(null);
@@ -75,12 +112,12 @@ export const App: React.FC = () => {
     resolve: ((value: string | null) => void) | null;
   }>({
     open: false,
-    title: "Select Library Folder",
-    confirmLabel: "Scan Folder",
+    title: "Select library folder",
+    confirmLabel: "Scan folder",
     resolve: null,
   });
 
-  // Bounded LRU cache for full inspect payloads (prevents unbounded memory growth)
+  // LRU cache
   const inspectCache = useRef<Map<string, ScanItem>>(new Map());
 
   useEffect(() => {
@@ -89,14 +126,20 @@ export const App: React.FC = () => {
         new Promise<string | null>((resolve) => {
           setFolderPickerState({
             open: true,
-            title: options?.title || "Select Library Folder",
-            confirmLabel: options?.confirmLabel || "Scan Folder",
+            title: options?.title || "Select library folder",
+            confirmLabel: options?.confirmLabel || "Scan folder",
             resolve,
           });
         })
     );
     return () => registerFolderPicker(null);
   }, []);
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const timer = window.setTimeout(() => setConfirmClear(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [confirmClear]);
 
   const cacheInspectItem = useCallback((path: string, item: ScanItem) => {
     if (inspectCache.current.size >= MAX_INSPECT_CACHE) {
@@ -123,11 +166,6 @@ export const App: React.FC = () => {
     let unlisten: (() => void) | undefined;
     onInjectorProgress((evt) => {
       setCurrentProgress(evt);
-      if (evt.stage === "start") {
-        setAmbientArtUrl(null);
-      } else if (evt.cover_art_url) {
-        setAmbientArtUrl(evt.cover_art_url);
-      }
     }).then((fn) => {
       unlisten = fn;
     });
@@ -142,18 +180,15 @@ export const App: React.FC = () => {
       const cached = inspectCache.current.get(item.path);
       if (cached) {
         setInspectedItem(cached);
-        setAmbientArtUrl(cached.cover_art_data_url ?? null);
         return;
       }
       try {
         const full = await runInspect(item.path, true);
         cacheInspectItem(item.path, full);
         setInspectedItem(full);
-        setAmbientArtUrl(full.cover_art_data_url ?? null);
       } catch (e) {
         console.error("Inspect failed:", e);
         setInspectedItem(item);
-        setAmbientArtUrl(null);
       }
     },
     [cacheInspectItem]
@@ -199,6 +234,7 @@ export const App: React.FC = () => {
     ) => {
       if (!paths || paths.length === 0) return;
       setIsScanning(true);
+      setConfirmClear(false);
       try {
         const res = await runScan(paths, recursiveScan, false);
         if (!append) inspectCache.current.clear();
@@ -217,17 +253,8 @@ export const App: React.FC = () => {
         showToast(
           "success",
           "Library scanned",
-          `Loaded ${res.items.length} audio track(s) (${res.incomplete} incomplete)`
+          `Loaded ${res.items.length} audio tracks · ${res.incomplete} incomplete`
         );
-
-        const firstWithArt = res.items.find((i) => i.has_cover_art);
-        if (firstWithArt) {
-          runInspect(firstWithArt.path, true).then((full) => {
-            if (full.cover_art_data_url) {
-              setAmbientArtUrl(full.cover_art_data_url);
-            }
-          });
-        }
       } catch (e) {
         console.error("Scanning failed:", e);
         showToast("error", "Scan failed", String(e));
@@ -299,9 +326,9 @@ export const App: React.FC = () => {
     setScannedItems([]);
     setSelectedPaths(new Set());
     setInspectedItem(null);
-    setAmbientArtUrl(null);
     setInjectResults([]);
     setConvertResults([]);
+    setConfirmClear(false);
     showToast("info", "Library cleared", "Removed loaded tracks from session");
   };
 
@@ -327,7 +354,7 @@ export const App: React.FC = () => {
       showToast(
         "success",
         params.dryRun ? "Dry run complete" : "Metadata injected",
-        `Processed ${res.processed} track(s) • ${res.success} succeeded`
+        `Processed ${res.processed} tracks · ${res.success} succeeded`
       );
 
       if (scannedItems.length > 0) {
@@ -397,7 +424,7 @@ export const App: React.FC = () => {
       showToast(
         "success",
         "WAV encoding complete",
-        `Converted ${res.converted} file(s) to lossless FLAC`
+        `Converted ${res.converted} files to lossless FLAC`
       );
 
       if (scannedItems.length > 0) {
@@ -452,7 +479,6 @@ export const App: React.FC = () => {
     });
   };
 
-  // Single-pass computation for library statistics
   const { incompleteCount, wavCount } = useMemo(() => {
     let inc = 0;
     let wav = 0;
@@ -471,268 +497,363 @@ export const App: React.FC = () => {
       title: "Library",
       subtitle:
         scannedItems.length > 0
-          ? `${scannedItems.length} tracks loaded • ${incompleteCount} awaiting metadata`
+          ? `${scannedItems.length} tracks loaded · ${incompleteCount} awaiting metadata`
           : "Import FLAC, MP3, or uncompressed WAV masters",
     },
     inject: {
-      title: "Waterfall Injector",
+      title: "Waterfall injector",
       subtitle:
-        "Multi-provider acoustic resolution & 3000px master artwork embedding",
+        "Multi provider acoustic resolution and 3000px master artwork embedding",
     },
     inspect: {
-      title: "Track Inspector",
+      title: "Track inspector",
       subtitle:
-        "Inspect Vorbis comments, ID3v2.4 frames, Chromaprint hashes & artwork",
+        "Inspect Vorbis comments, ID3v2.4 frames, Chromaprint hashes, and artwork",
     },
     convert: {
-      title: "WAV to FLAC Studio",
-      subtitle: "Bit-perfect FFmpeg lossless encoding with automatic tagging",
+      title: "WAV to FLAC studio",
+      subtitle: "Bit exact FFmpeg lossless encoding with automatic tagging",
     },
     settings: {
       title: "Settings",
-      subtitle: "Configure streaming credentials, acoustic lookup & thresholds",
+      subtitle:
+        "Configure streaming credentials, acoustic lookup, and thresholds",
     },
   };
 
-  if (viewMode === "landing") {
-    return (
-      <LandingPage
-        onLaunchStudio={handleLaunchStudio}
-        hasActiveSession={scannedItems.length > 0}
-        scannedCount={scannedItems.length}
-      />
-    );
-  }
-
   return (
-    <div className="relative flex flex-col h-screen w-screen overflow-hidden bg-[#000000] text-[#F5F5F7] antialiased">
-      {/* Optimized Ambient Artwork Atmosphere */}
-      {ambientArtUrl && (
-        <div
-          className="ambient-glow"
-          style={{ backgroundImage: `url(${ambientArtUrl})` }}
-        />
-      )}
-
-      {/* Floating Apple Notification Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            initial={{ opacity: 0, y: -16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.96 }}
-            transition={{ type: "spring", duration: 0.3, bounce: 0 }}
-            className="fixed top-14 left-1/2 -translate-x-1/2 z-[60] min-w-[320px] max-w-md pointer-events-auto"
-          >
-            <div className="flex items-center space-x-3 px-4 py-2.5 rounded-2xl glass-panel shadow-2xl border border-white/10">
-              {toast.type === "error" ? (
-                <AlertCircle className="w-4 h-4 text-[#FF3B30] shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-[#34C759] shrink-0" />
-              )}
-              <div className="flex-1 min-w-0 text-xs">
-                <div className="font-semibold text-[#FFFFFF]">{toast.title}</div>
-                <div className="text-[#8E8E93] truncate">{toast.message}</div>
-              </div>
+    <MotionConfig reducedMotion="user">
+      {viewMode === "notFound" ? (
+        <div className="h-screen w-screen overflow-y-auto bg-[#000000] text-[#F5F5F7] flex items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-3xl bg-[#1F1F1F] border border-white/10 p-8 text-center flex flex-col items-center">
+            <div className="rounded-2xl bg-[#272727] border border-white/10 p-4 mb-6">
+              <Compass size={28} weight="regular" className="text-[#0A84FF]" />
+            </div>
+            <span className="caption-3 text-[#A1A1A6] uppercase">
+              Route unavailable
+            </span>
+            <h1 className="heading-4 text-[#F5F5F7] mt-2">View not found</h1>
+            <p className="body-6 text-[#A1A1A6] mt-2">
+              The requested studio view does not exist. Return to the product
+              overview or open the local audio workspace.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
               <button
                 type="button"
-                onClick={() => setToast(null)}
-                className="p-1 rounded-md text-[#8E8E93] hover:text-[#FFFFFF] hover:bg-white/10 transition-colors"
-                title="Dismiss notification"
+                onClick={handleReturnToLanding}
+                className="apple-btn-secondary rounded-xl button-sm gap-2 px-4 py-2"
               >
-                <X className="w-3.5 h-3.5" />
+                <ArrowLeft size={16} weight="bold" />
+                <span>Return to overview</span>
               </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Frameless Toolbar */}
-      <Titlebar onReturnToLanding={handleReturnToLanding} />
-
-      {/* Main Split View Workspace */}
-      <div className="flex flex-1 overflow-hidden relative z-10">
-        <Sidebar
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          scannedCount={scannedItems.length}
-          incompleteCount={incompleteCount}
-          wavCount={wavCount}
-        />
-
-        <main className="flex-1 flex flex-col px-6 py-4 overflow-hidden">
-          {/* Header Bar */}
-          <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-white/[0.08] shrink-0">
-            <div>
-              <h1 className="text-xl display-heading text-[#FFFFFF]">
-                {viewMeta[activeTab].title}
-              </h1>
-              <p className="text-xs text-[#8E8E93] mt-0.5 tabular-nums">
-                {viewMeta[activeTab].subtitle}
-              </p>
-            </div>
-
-            <div className="flex items-center space-x-2">
               <button
                 type="button"
-                onClick={() => setRecursiveScan(!recursiveScan)}
-                title="Toggle recursive subfolder scanning"
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                  recursiveScan
-                    ? "bg-[#007AFF]/15 text-[#007AFF] border-[#007AFF]/35"
-                    : "bg-white/[0.04] text-[#8E8E93] border-white/[0.08]"
-                }`}
+                onClick={() => handleLaunchStudio({ tab: "scan" })}
+                className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2"
               >
-                Recursive: {recursiveScan ? "On" : "Off"}
+                <Disc size={16} weight="fill" />
+                <span>Open studio</span>
               </button>
-
-              {scannedItems.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleRescan}
-                    disabled={isScanning}
-                    title="Rescan current library tracks"
-                    className="apple-btn-secondary flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#FFFFFF]"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 text-[#34C759] ${
-                        isScanning ? "animate-spin" : ""
-                      }`}
-                    />
-                    <span>Rescan</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuickAddFiles}
-                    disabled={isScanning}
-                    className="apple-btn-secondary flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#FFFFFF]"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#007AFF]" />
-                    <span>Add tracks</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleQuickAddFolder}
-                    disabled={isScanning}
-                    className="apple-btn-secondary flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#FFFFFF]"
-                  >
-                    <FolderPlus className="w-3.5 h-3.5 text-[#007AFF]" />
-                    <span>Add folder</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleClearLibrary}
-                    disabled={isScanning}
-                    title="Clear library list"
-                    className="apple-btn-secondary flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#8E8E93] hover:text-[#FF3B30]"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </>
-              )}
             </div>
           </div>
-
-          {/* Active Workspace View */}
-          {scannedItems.length === 0 && activeTab === "scan" ? (
-            <div className="flex-1 flex items-center justify-center max-w-xl mx-auto w-full">
-              <DropZone
-                onPathsSelected={handlePathsSelected}
-                isScanning={isScanning}
-              />
-            </div>
-          ) : (
-            <div className="flex-1 overflow-hidden">
-              {(activeTab === "scan" || activeTab === "inspect") &&
-                (scannedItems.length > 0 ? (
-                  <ScanView
-                    items={scannedItems}
-                    selectedPaths={selectedPaths}
-                    onToggleSelect={handleToggleSelect}
-                    onSelectMany={handleSelectMany}
-                    onClearSelection={handleClearSelection}
-                    onInspect={handleInspect}
-                    onInjectSingle={handleInjectSingle}
-                    onInjectBatch={handleInjectBatch}
-                    onConvertSingle={handleConvertSingle}
-                    onConvertBatch={handleConvertBatch}
-                  />
-                ) : (
-                  <div className="flex-1 flex items-center justify-center max-w-xl mx-auto w-full h-full">
-                    <DropZone
-                      onPathsSelected={handlePathsSelected}
-                      isScanning={isScanning}
+        </div>
+      ) : viewMode === "landing" ? (
+        <LandingPage
+          onLaunchStudio={handleLaunchStudio}
+          hasActiveSession={scannedItems.length > 0}
+          scannedCount={scannedItems.length}
+        />
+      ) : (
+        <div className="relative flex flex-col h-screen w-screen overflow-hidden bg-[#000000] text-[#F5F5F7] antialiased">
+          <AnimatePresence>
+            {toast && (
+              <motion.div
+                key={toast.id}
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0, y: -16, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.96 }}
+                transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+                className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] w-full max-w-md px-4 pointer-events-none"
+              >
+                <div className="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl apple-chrome">
+                  {toast.type === "error" ? (
+                    <WarningCircle
+                      size={18}
+                      weight="fill"
+                      className="text-[#FF453A] shrink-0"
                     />
+                  ) : toast.type === "info" ? (
+                    <Compass
+                      size={18}
+                      weight="fill"
+                      className="text-[#0A84FF] shrink-0"
+                    />
+                  ) : (
+                    <CheckCircle
+                      size={18}
+                      weight="fill"
+                      className="text-[#30D158] shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="body-4 text-[#F5F5F7]">{toast.title}</div>
+                    <div className="caption-4 text-[#A1A1A6] truncate">
+                      {toast.message}
+                    </div>
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setToast(null)}
+                    className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-[#272727] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+                    title="Dismiss notification"
+                    aria-label="Dismiss notification"
+                  >
+                    <X size={14} weight="bold" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-              {activeTab === "inject" && (
-                <InjectView
-                  items={scannedItems}
-                  isInjecting={isInjecting}
-                  currentProgress={currentProgress}
-                  lastResults={injectResults}
-                  onStartInject={handleStartInject}
-                />
+          <Titlebar onReturnToLanding={handleReturnToLanding} />
+
+          <div className="flex flex-1 overflow-hidden relative z-10">
+            <Sidebar
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              scannedCount={scannedItems.length}
+              incompleteCount={incompleteCount}
+              wavCount={wavCount}
+            />
+
+            <main className="flex-1 flex flex-col px-4 md:px-6 pt-4 pb-24 md:pb-4 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-white/10 shrink-0">
+                <div className="min-w-0">
+                  <h1 className="heading-5 text-[#F5F5F7]">
+                    {viewMeta[activeTab].title}
+                  </h1>
+                  <p className="caption-2 text-[#A1A1A6] mt-0.5 tabular-nums">
+                    {viewMeta[activeTab].subtitle}
+                  </p>
+                </div>
+
+                {activeTab !== "settings" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeTab === "scan" && (
+                    <button
+                      type="button"
+                      onClick={() => setRecursiveScan(!recursiveScan)}
+                      aria-pressed={recursiveScan}
+                      title="Toggle recursive subfolder scanning"
+                      className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg button-xsm border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] ${
+                        recursiveScan
+                          ? "bg-[#0A84FF]/15 text-[#0A84FF] border-[#0A84FF]/35"
+                          : "bg-[#1F1F1F] text-[#A1A1A6] border-white/10 hover:text-[#F5F5F7]"
+                      }`}
+                    >
+                      <ListChecks size={14} weight="bold" />
+                      <span>Recursive {recursiveScan ? "on" : "off"}</span>
+                    </button>
+                  )}
+
+                  {scannedItems.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleRescan}
+                        disabled={isScanning}
+                        title="Rescan current library tracks"
+                        className="apple-btn-secondary rounded-lg button-xsm gap-2"
+                      >
+                        <ArrowsClockwise
+                          size={14}
+                          weight="bold"
+                          className="text-[#30D158]"
+                        />
+                        <span>Rescan</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleQuickAddFiles}
+                        disabled={isScanning}
+                        className="apple-btn-secondary rounded-lg button-xsm gap-2"
+                      >
+                        <Plus
+                          size={14}
+                          weight="bold"
+                          className="text-[#0A84FF]"
+                        />
+                        <span>Add tracks</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleQuickAddFolder}
+                        disabled={isScanning}
+                        className="apple-btn-secondary rounded-lg button-xsm gap-2"
+                      >
+                        <FolderPlus
+                          size={14}
+                          weight="bold"
+                          className="text-[#0A84FF]"
+                        />
+                        <span>Add folder</span>
+                      </button>
+
+                      <span
+                        aria-hidden="true"
+                        className="hidden sm:block w-px h-6 bg-white/10 mx-1"
+                      />
+                      <div className="flex items-center">
+                        {confirmClear ? (
+                          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#1F1F1F] border border-[#FF453A]/35">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClear(false)}
+                              className="inline-flex items-center justify-center rounded-lg button-xsm px-2 py-1 text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-[#272727] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleClearLibrary}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg button-xsm bg-[#FF453A]/15 text-[#FF453A] hover:bg-[#FF453A]/25 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF453A]"
+                            >
+                              <Trash size={12} weight="fill" />
+                              <span>Clear library</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClear(true)}
+                            disabled={isScanning}
+                            title="Clear library"
+                            aria-label="Clear library"
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#272727] disabled:opacity-40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+                          >
+                            <Trash size={16} weight="regular" />
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+                )}
+              </div>
+
+              {scannedItems.length === 0 && activeTab === "scan" ? (
+                <div className="flex-1 flex items-center justify-center max-w-xl mx-auto w-full">
+                  <DropZone
+                    onPathsSelected={handlePathsSelected}
+                    isScanning={isScanning}
+                    onLoadDemo={() =>
+                      handlePathsSelected(["demo-library"], false, "scan")
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="flex-1 overflow-hidden">
+                  {(activeTab === "scan" || activeTab === "inspect") &&
+                    (scannedItems.length > 0 ? (
+                      <ScanView
+                        items={scannedItems}
+                        selectedPaths={selectedPaths}
+                        onToggleSelect={handleToggleSelect}
+                        onSelectMany={handleSelectMany}
+                        onClearSelection={handleClearSelection}
+                        onInspect={handleInspect}
+                        onInjectSingle={handleInjectSingle}
+                        onInjectBatch={handleInjectBatch}
+                        onConvertSingle={handleConvertSingle}
+                        onConvertBatch={handleConvertBatch}
+                      />
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center max-w-xl mx-auto w-full h-full">
+                        <DropZone
+                          onPathsSelected={handlePathsSelected}
+                          isScanning={isScanning}
+                          onLoadDemo={() =>
+                            handlePathsSelected(["demo-library"], false, "scan")
+                          }
+                        />
+                      </div>
+                    ))}
+
+                  {activeTab === "inject" && (
+                    <InjectView
+                      items={scannedItems}
+                      isInjecting={isInjecting}
+                      currentProgress={currentProgress}
+                      lastResults={injectResults}
+                      onStartInject={handleStartInject}
+                    />
+                  )}
+
+                  {activeTab === "convert" && (
+                    <ConvertView
+                      items={scannedItems}
+                      isConverting={isConverting}
+                      currentProgress={currentProgress}
+                      lastResults={convertResults}
+                      onStartConvert={handleStartConvert}
+                    />
+                  )}
+
+                  {activeTab === "settings" && (
+                    <SettingsModal
+                      onSaved={() =>
+                        showToast(
+                          "success",
+                          "Settings saved",
+                          "Configuration updated on disk"
+                        )
+                      }
+                    />
+                  )}
+                </div>
               )}
+            </main>
+          </div>
 
-              {activeTab === "convert" && (
-                <ConvertView
-                  items={scannedItems}
-                  isConverting={isConverting}
-                  currentProgress={currentProgress}
-                  lastResults={convertResults}
-                  onStartConvert={handleStartConvert}
-                />
-              )}
+          <InspectDrawer
+            item={inspectedItem}
+            currentIndex={inspectedIndex >= 0 ? inspectedIndex : 0}
+            totalCount={scannedItems.length}
+            onClose={handleCloseInspect}
+            onNavigate={handleNavigateInspect}
+            onInject={(item) => {
+              handleCloseInspect();
+              handleInjectSingle(item);
+            }}
+          />
 
-              {activeTab === "settings" && (
-                <SettingsModal
-                  onSaved={() =>
-                    showToast(
-                      "success",
-                      "Settings saved",
-                      "Configuration updated on disk"
-                    )
-                  }
-                />
-              )}
-            </div>
-          )}
-        </main>
-      </div>
-
-      {/* Floating Track Inspector Sheet */}
-      <InspectDrawer
-        item={inspectedItem}
-        currentIndex={inspectedIndex >= 0 ? inspectedIndex : 0}
-        totalCount={scannedItems.length}
-        onClose={handleCloseInspect}
-        onNavigate={handleNavigateInspect}
-        onInject={(item) => {
-          handleCloseInspect();
-          handleInjectSingle(item);
-        }}
-      />
-
-      {/* In-App Workspace Folder Picker Modal */}
-      <FolderPickerModal
-        open={folderPickerState.open}
-        title={folderPickerState.title}
-        confirmLabel={folderPickerState.confirmLabel}
-        onSelect={(folderPath) => {
-          const resolveFn = folderPickerState.resolve;
-          setFolderPickerState((prev) => ({ ...prev, open: false, resolve: null }));
-          resolveFn?.(folderPath);
-        }}
-        onClose={() => {
-          const resolveFn = folderPickerState.resolve;
-          setFolderPickerState((prev) => ({ ...prev, open: false, resolve: null }));
-          resolveFn?.(null);
-        }}
-      />
-    </div>
+          <FolderPickerModal
+            open={folderPickerState.open}
+            title={folderPickerState.title}
+            confirmLabel={folderPickerState.confirmLabel}
+            onSelect={(folderPath) => {
+              const resolveFn = folderPickerState.resolve;
+              setFolderPickerState((prev) => ({
+                ...prev,
+                open: false,
+                resolve: null,
+              }));
+              resolveFn?.(folderPath);
+            }}
+            onClose={() => {
+              const resolveFn = folderPickerState.resolve;
+              setFolderPickerState((prev) => ({
+                ...prev,
+                open: false,
+                resolve: null,
+              }));
+              resolveFn?.(null);
+            }}
+          />
+        </div>
+      )}
+    </MotionConfig>
   );
 };

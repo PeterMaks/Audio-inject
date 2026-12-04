@@ -1,5 +1,3 @@
-"""Unit tests for spotify_import.py (CSV/JSON parsing, similarity matching, gap filling)."""
-
 import json
 from pathlib import Path
 
@@ -33,7 +31,6 @@ SAMPLE_EXPORTIFY_CSV = (
 
 
 def test_load_spotify_data_csv() -> None:
-    """Test loading Exportify CSV export data."""
     records = load_spotify_data(SAMPLE_EXPORTIFY_CSV)
     assert len(records) == 4
 
@@ -65,7 +62,6 @@ def test_load_spotify_data_csv() -> None:
 
 
 def test_load_spotify_data_json_array() -> None:
-    """Test loading JSON array of track objects."""
     json_data = [
         {
             "track_name": "Get Lucky",
@@ -88,7 +84,6 @@ def test_load_spotify_data_json_array() -> None:
 
 
 def test_load_spotify_data_json_api_response() -> None:
-    """Test loading Spotify Web API style nested JSON response."""
     api_payload = {
         "tracks": [
             {
@@ -116,7 +111,6 @@ def test_load_spotify_data_json_api_response() -> None:
 
 
 def test_calculate_similarity_high_match() -> None:
-    """Test calculate_similarity with identical/close metadata and duration."""
     scan = ScanResult(
         path=Path("GARNiDELiA - ambiguous.flac"),
         duration_seconds=272.5,
@@ -134,7 +128,6 @@ def test_calculate_similarity_high_match() -> None:
 
 
 def test_calculate_similarity_mismatch() -> None:
-    """Test calculate_similarity when title and artist are completely different."""
     scan = ScanResult(
         path=Path("Different Artist - Completely Different Song.flac"),
         duration_seconds=120.0,
@@ -152,7 +145,6 @@ def test_calculate_similarity_mismatch() -> None:
 
 
 def test_match_file_to_spotify_gap_filling() -> None:
-    """Test that gap filling preserves existing tags while filling missing ones."""
     scan = ScanResult(
         path=Path("plenka - hope to see this dawn.flac"),
         duration_seconds=184.2,
@@ -162,7 +154,7 @@ def test_match_file_to_spotify_gap_filling() -> None:
         existing_tags={
             "TITLE": ["hope to see this dawn"],
             "ARTIST": ["plenka"],
-            "ALBUM": ["Unknown Album"],  # Incomplete gap
+            "ALBUM": ["Unknown Album"],
         },
         missing_fields=["ALBUM", "DATE", "GENRE", "LABEL", "BPM"],
         has_cover_art=False,
@@ -178,10 +170,8 @@ def test_match_file_to_spotify_gap_filling() -> None:
     assert match_res.metadata_to_inject is not None
 
     meta = match_res.metadata_to_inject
-    # Existing title & artist preserved
     assert meta.title == "hope to see this dawn"
     assert meta.artist == "plenka"
-    # Gaps filled
     assert meta.album == "hope to see this dawn"
     assert meta.date == "2026-09-03"
     assert "witch house" in meta.genre
@@ -193,7 +183,6 @@ def test_match_file_to_spotify_gap_filling() -> None:
 
 
 def test_match_file_to_spotify_overwrite() -> None:
-    """Test that overwrite mode replaces existing tags with Spotify values."""
     scan = ScanResult(
         path=Path("YOUTH 83 - Lamp Light.flac"),
         duration_seconds=203.2,
@@ -210,14 +199,12 @@ def test_match_file_to_spotify_overwrite() -> None:
         is_incomplete=False,
     )
     records = load_spotify_data(SAMPLE_EXPORTIFY_CSV)
-    # With overwrite=False, existing album should be preserved
     res_no_ow = match_file_to_spotify(
         scan.path, records, threshold=0.70, overwrite=False, scan_result=scan
     )
     assert res_no_ow.is_match is True
     assert res_no_ow.metadata_to_inject.album == "Old Album Name"
 
-    # With overwrite=True, existing album should be updated to Spotify's 'Wolf Boy'
     res_ow = match_file_to_spotify(
         scan.path, records, threshold=0.70, overwrite=True, scan_result=scan
     )
@@ -229,7 +216,6 @@ def test_match_file_to_spotify_overwrite() -> None:
 def test_match_file_to_spotify_mismatched_tags_overwrite(
     untagged_flac: Path, tmp_path: Path
 ) -> None:
-    """Test that files with mismatched artist/song name tags match filename and overwrite."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -239,7 +225,6 @@ def test_match_file_to_spotify_mismatched_tags_overwrite(
     flac_file = tmp_path / "GARNiDELiA - ambiguous.flac"
     shutil.copy(untagged_flac, flac_file)
 
-    # File has wrong/bogus internal metadata tags
     audio = FLAC(str(flac_file))
     audio["TITLE"] = ["Track 01"]
     audio["ARTIST"] = ["Wrong Artist"]
@@ -248,7 +233,6 @@ def test_match_file_to_spotify_mismatched_tags_overwrite(
 
     records = load_spotify_data(SAMPLE_EXPORTIFY_CSV)
 
-    # 1. Match with overwrite_mismatched=True (default)
     res = match_file_to_spotify(flac_file, records, threshold=0.70, overwrite=False)
     assert res.is_match is True
     assert res.spotify_record.title == "ambiguous"
@@ -260,7 +244,6 @@ def test_match_file_to_spotify_mismatched_tags_overwrite(
     assert res.metadata_to_inject.artist == "GARNiDELiA"
     assert res.metadata_to_inject.album == "Linkage Ring"
 
-    # 2. Inject to disk using overwrite_tags
     inject_metadata(
         flac_file,
         res.metadata_to_inject,
@@ -268,7 +251,6 @@ def test_match_file_to_spotify_mismatched_tags_overwrite(
         overwrite_tags=res.overwritten_tags,
     )
 
-    # 3. Verify directly on disk
     updated_audio = FLAC(str(flac_file))
     assert updated_audio["TITLE"] == ["ambiguous"]
     assert updated_audio["ARTIST"] == ["GARNiDELiA"]
@@ -278,7 +260,6 @@ def test_match_file_to_spotify_mismatched_tags_overwrite(
 def test_match_file_to_spotify_mismatched_preserved_when_flag_disabled(
     untagged_flac: Path, tmp_path: Path
 ) -> None:
-    """Test that mismatched tags are preserved when overwrite_mismatched=False."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -298,7 +279,6 @@ def test_match_file_to_spotify_mismatched_preserved_when_flag_disabled(
         flac_file, records, threshold=0.70, overwrite=False, overwrite_mismatched=False
     )
     assert res.is_match is True
-    # When overwrite_mismatched=False and overwrite=False, existing tags should be preserved
     assert res.metadata_to_inject.title == "Track 01"
     assert res.metadata_to_inject.artist == "Wrong Artist"
     assert res.metadata_to_inject.album == "Wrong Album"
@@ -307,7 +287,6 @@ def test_match_file_to_spotify_mismatched_preserved_when_flag_disabled(
 
 
 def test_cli_match_spotify_dry_run(untagged_flac: Path, tmp_path: Path) -> None:
-    """Test CLI match-spotify with --dry-run option."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -334,7 +313,6 @@ def test_cli_match_spotify_dry_run(untagged_flac: Path, tmp_path: Path) -> None:
 
 
 def test_cli_match_spotify_injection(untagged_flac: Path, tmp_path: Path) -> None:
-    """Test CLI match-spotify injecting metadata to fill gaps in a FLAC file."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -348,7 +326,6 @@ def test_cli_match_spotify_injection(untagged_flac: Path, tmp_path: Path) -> Non
     audio = FLAC(str(flac_file))
     audio["TITLE"] = ["ambiguous"]
     audio["ARTIST"] = ["GARNiDELiA"]
-    # Missing ALBUM, DATE, GENRE, BPM, LABEL
     audio.save()
 
     csv_file = tmp_path / "spotify_export.csv"
@@ -359,7 +336,6 @@ def test_cli_match_spotify_injection(untagged_flac: Path, tmp_path: Path) -> Non
     assert result.exit_code == 0
     assert "Matched: 1" in result.output
 
-    # Inspect the saved file
     updated_audio = FLAC(str(flac_file))
     assert updated_audio["ALBUM"] == ["Linkage Ring"]
     assert updated_audio["DATE"] == ["2015-01-21"]
@@ -370,7 +346,6 @@ def test_cli_match_spotify_injection(untagged_flac: Path, tmp_path: Path) -> Non
 
 
 def test_cli_match_spotify_overwrites_mismatched_tags(untagged_flac: Path, tmp_path: Path) -> None:
-    """Test that CLI match-spotify detects mismatched tags by filename and overwrites them."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -381,7 +356,6 @@ def test_cli_match_spotify_overwrites_mismatched_tags(untagged_flac: Path, tmp_p
     flac_file = tmp_path / "GARNiDELiA - ambiguous.flac"
     shutil.copy(untagged_flac, flac_file)
 
-    # Corrupt internal tags
     audio = FLAC(str(flac_file))
     audio["TITLE"] = ["Track 01"]
     audio["ARTIST"] = ["Unknown Artist"]
@@ -404,7 +378,6 @@ def test_cli_match_spotify_overwrites_mismatched_tags(untagged_flac: Path, tmp_p
 
 
 def test_cli_import_spotify_alias(untagged_flac: Path, tmp_path: Path) -> None:
-    """Test CLI import-spotify alias works identically."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -433,7 +406,6 @@ def test_cli_import_spotify_alias(untagged_flac: Path, tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_bridge_run_match_spotify_command(untagged_flac: Path, tmp_path: Path) -> None:
-    """Test bridge action run_match_spotify_command."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -467,18 +439,11 @@ async def test_bridge_run_match_spotify_command(untagged_flac: Path, tmp_path: P
 
 
 def test_resolve_album_name_hierarchy() -> None:
-    """Test the canonical 3-tier album resolution hierarchy:
-    1. Album from data
-    2. Single labeled as '{title} - Single'
-    3. Both fail -> 'Unknown Album'
-    """
     from flac_injector.models import resolve_album_name
 
-    # 1. Album provided by CSV / source
     assert resolve_album_name("Linkage Ring", "ambiguous") == "Linkage Ring"
     assert resolve_album_name("Slow Air", "Black Lagoon") == "Slow Air"
 
-    # 2. Track is a single (or album is 'Single', or album is missing/placeholder)
     assert resolve_album_name("Single", "Dance Alone") == "Dance Alone - Single"
     assert resolve_album_name("- Single", "Dance Alone") == "Dance Alone - Single"
     assert resolve_album_name(None, "Dance Alone") == "Dance Alone - Single"
@@ -486,14 +451,11 @@ def test_resolve_album_name_hierarchy() -> None:
     assert resolve_album_name("Unknown Album", "Dance Alone") == "Dance Alone - Single"
     assert resolve_album_name("untitled", "Dance Alone") == "Dance Alone - Single"
 
-    # 2b. Standalone single with total_tracks == 1 and album == title
     assert resolve_album_name("Freefall", "Freefall", is_single=True) == "Freefall - Single"
     assert resolve_album_name("Freefall", "Freefall", total_tracks=1) == "Freefall - Single"
 
-    # 2c. Title already ends with ' - Single'
     assert resolve_album_name("Single", "Dance Alone - Single") == "Dance Alone - Single"
 
-    # 3. Both fail (no album, no title)
     assert resolve_album_name(None, None) == "Unknown Album"
     assert resolve_album_name("", "") == "Unknown Album"
     assert resolve_album_name("Unknown Album", "Unknown") == "Unknown Album"
@@ -501,7 +463,6 @@ def test_resolve_album_name_hierarchy() -> None:
 
 
 def test_writer_replaces_placeholder_album_flac(untagged_flac: Path, tmp_path: Path) -> None:
-    """Verify inject_metadata overwrites 'Unknown Album' in FLAC when overwrite_existing=False."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -512,14 +473,12 @@ def test_writer_replaces_placeholder_album_flac(untagged_flac: Path, tmp_path: P
     flac_file = tmp_path / "flac_placeholder_test.flac"
     shutil.copy(untagged_flac, flac_file)
 
-    # Pre-populate with placeholder album
     audio = FLAC(str(flac_file))
     audio["TITLE"] = ["My Track"]
     audio["ARTIST"] = ["My Artist"]
     audio["ALBUM"] = ["Unknown Album"]
     audio.save()
 
-    # Inject with overwrite_existing=False
     meta = TrackMetadata(
         title="My Track",
         artist="My Artist",
@@ -527,13 +486,11 @@ def test_writer_replaces_placeholder_album_flac(untagged_flac: Path, tmp_path: P
     )
     inject_metadata(flac_file, meta, overwrite_existing=False)
 
-    # Read back and verify the placeholder was replaced!
     updated = FLAC(str(flac_file))
     assert updated["ALBUM"] == ["Real Album Name"]
 
 
 def test_writer_replaces_placeholder_album_mp3(untagged_mp3: Path, tmp_path: Path) -> None:
-    """Verify inject_metadata overwrites 'Unknown Album' in MP3 when overwrite_existing=False."""
     import shutil
 
     from mutagen.id3 import ID3, TALB, TIT2, TPE1
@@ -567,7 +524,6 @@ def test_writer_replaces_placeholder_album_mp3(untagged_mp3: Path, tmp_path: Pat
 def test_writer_single_label_across_formats(
     untagged_flac: Path, untagged_mp3: Path, tmp_path: Path
 ) -> None:
-    """Verify that a single track is labeled as '{title} - Single' across FLAC and MP3."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -576,25 +532,23 @@ def test_writer_single_label_across_formats(
     from flac_injector.models import TrackMetadata
     from flac_injector.writer import inject_metadata
 
-    # 1. FLAC
     flac_target = tmp_path / "single_track.flac"
     shutil.copy(untagged_flac, flac_target)
     flac_meta = TrackMetadata(
         title="Midnight City",
         artist="M83",
-        album="Single",  # Marked as single
+        album="Single",
     )
     inject_metadata(flac_target, flac_meta)
     read_flac = FLAC(str(flac_target))
     assert read_flac["ALBUM"] == ["Midnight City - Single"]
 
-    # 2. MP3
     mp3_target = tmp_path / "single_track.mp3"
     shutil.copy(untagged_mp3, mp3_target)
     mp3_meta = TrackMetadata(
         title="Midnight City",
         artist="M83",
-        album="Unknown Album",  # Missing album, title known -> single
+        album="Unknown Album",
     )
     inject_metadata(mp3_target, mp3_meta)
     read_mp3 = MP3(str(mp3_target))
@@ -604,7 +558,6 @@ def test_writer_single_label_across_formats(
 def test_writer_unknown_album_fallback_across_formats(
     untagged_flac: Path, untagged_mp3: Path, tmp_path: Path
 ) -> None:
-    """Verify fallback to 'Unknown Album' across FLAC and MP3 when both album and title fail."""
     import shutil
 
     from mutagen.flac import FLAC
@@ -619,13 +572,11 @@ def test_writer_unknown_album_fallback_across_formats(
         album="Unknown Album",
     )
 
-    # 1. FLAC
     flac_target = tmp_path / "fallback.flac"
     shutil.copy(untagged_flac, flac_target)
     inject_metadata(flac_target, fallback_meta)
     assert FLAC(str(flac_target))["ALBUM"] == ["Unknown Album"]
 
-    # 2. MP3
     mp3_target = tmp_path / "fallback.mp3"
     shutil.copy(untagged_mp3, mp3_target)
     inject_metadata(mp3_target, fallback_meta)

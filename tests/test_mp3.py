@@ -1,5 +1,3 @@
-"""Unit tests for MP3 scanning and ID3v2 metadata / APIC cover art injection."""
-
 from pathlib import Path
 
 import pytest
@@ -13,7 +11,6 @@ from tests.conftest import create_dummy_image_bytes, generate_mp3_audio
 
 
 def test_inspect_untagged_mp3(untagged_mp3: Path) -> None:
-    """Test inspecting a synthetic untagged MP3 audio file."""
     res = inspect_audio(untagged_mp3)
 
     assert res.path == untagged_mp3.resolve()
@@ -27,7 +24,6 @@ def test_inspect_untagged_mp3(untagged_mp3: Path) -> None:
 
 
 def test_inject_metadata_into_mp3(tmp_path: Path) -> None:
-    """Test injecting complete canonical ID3 frames and APIC artwork into an MP3 file."""
     mp3_file = tmp_path / "daft_punk.mp3"
     generate_mp3_audio(mp3_file, duration_seconds=2)
 
@@ -60,7 +56,6 @@ def test_inject_metadata_into_mp3(tmp_path: Path) -> None:
     assert "TIT2" in result["tags_injected"]
     assert result["cover_art_injected"] is True
 
-    # Verify directly using Mutagen ID3
     audio = MP3(str(mp3_file), ID3=ID3)
     assert audio.tags is not None
     assert audio.tags["TIT2"].text == ["Around the World"]
@@ -71,14 +66,12 @@ def test_inject_metadata_into_mp3(tmp_path: Path) -> None:
     assert audio.tags["TBPM"].text == ["121"]
     assert audio.tags["TSRC"].text == ["FRZ039600007"]
 
-    # Verify APIC cover art
     apic_frames = [f for k, f in audio.tags.items() if k.startswith("APIC")]
     assert len(apic_frames) == 1
     assert apic_frames[0].type == 3
     assert apic_frames[0].mime == "image/jpeg"
     assert len(apic_frames[0].data) == len(art_bytes)
 
-    # Test inspect_audio on the newly tagged MP3
     scan = inspect_audio(mp3_file)
     assert scan.audio_format == "mp3"
     assert scan.is_incomplete is False
@@ -91,21 +84,18 @@ def test_inject_metadata_into_mp3(tmp_path: Path) -> None:
 
 
 def test_mp3_overwrite_behavior(tmp_path: Path) -> None:
-    """Test overwrite_existing flag when modifying MP3 tags."""
     mp3_file = tmp_path / "preserve_test.mp3"
     generate_mp3_audio(mp3_file, duration_seconds=2)
 
     meta1 = TrackMetadata(title="Original Title", artist="Original Artist", album="Album A")
     inject_metadata(mp3_file, meta1)
 
-    # Attempt to inject new title without overwrite
     meta2 = TrackMetadata(title="New Title", artist="Original Artist", album="Album B")
     inject_metadata(mp3_file, meta2, overwrite_existing=False)
 
     audio = MP3(str(mp3_file))
     assert audio.tags["TIT2"].text == ["Original Title"]
 
-    # Now inject with overwrite=True
     inject_metadata(mp3_file, meta2, overwrite_existing=True)
     audio = MP3(str(mp3_file))
     assert audio.tags["TIT2"].text == ["New Title"]
@@ -113,14 +103,12 @@ def test_mp3_overwrite_behavior(tmp_path: Path) -> None:
 
 
 def test_inject_wav_fails_with_instruction(untagged_wav: Path) -> None:
-    """Test that attempting to inject tags into WAV raises InjectionError with convert advice."""
     meta = TrackMetadata(title="Test", artist="Test", album="Test")
     with pytest.raises(InjectionError, match="convert"):
         inject_metadata(untagged_wav, meta)
 
 
 def test_inject_multi_artist_mp3(tmp_path: Path) -> None:
-    """Test that multiple collaborating artists are injected as distinct ID3 TPE1 entries."""
     mp3_file = tmp_path / "collab.mp3"
     generate_mp3_audio(mp3_file, duration_seconds=2)
 

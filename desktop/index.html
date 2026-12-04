@@ -1,26 +1,89 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FLAC Meta Injector</title>
+    <meta name="theme-color" content="#000000" />
+    <title>FLAC Meta Injector | Lossless Audio Metadata Studio</title>
     <meta
       name="description"
-      content="Audio metadata scanner, multi-provider waterfall injector, track inspector, and lossless WAV-to-FLAC converter."
+      content="Scan FLAC, MP3, WAV, and AIFF libraries, resolve canonical metadata across six music databases, embed 3000px cover artwork, and encode WAV masters to lossless FLAC."
     />
-    <meta property="og:title" content="FLAC Meta Injector" />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:title"
+      content="FLAC Meta Injector | Lossless Audio Metadata Studio"
+    />
     <meta
       property="og:description"
-      content="Audio metadata scanner, multi-provider waterfall injector, track inspector, and lossless WAV-to-FLAC converter."
+      content="Acoustic fingerprinting, six provider metadata resolution, 3000px artwork embedding, and bit exact FLAC conversion for local audio archives."
+    />
+    <meta
+      property="og:image"
+      content="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 630'%3E%3Crect width='1200' height='630' fill='%23000000'/%3E%3Crect x='80' y='80' width='1040' height='470' rx='32' fill='%23181818' stroke='%23313131' stroke-width='2'/%3E%3Ccircle cx='180' cy='210' r='44' fill='%230A84FF'/%3E%3Ccircle cx='180' cy='210' r='14' fill='%23000000'/%3E%3Ctext x='255' y='225' fill='%23FFFFFF' font-family='system-ui,sans-serif' font-size='44' font-weight='600'%3EFLAC Meta Injector%3C/text%3E%3Ctext x='136' y='340' fill='%239B9B9B' font-family='system-ui,sans-serif' font-size='32'%3EArchival metadata for lossless audio libraries%3C/text%3E%3C/svg%3E"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="FLAC Meta Injector | Lossless Audio Metadata Studio"
+    />
+    <meta
+      name="twitter:description"
+      content="Scan FLAC, MP3, WAV, and AIFF libraries, resolve canonical tags across six providers, and embed 3000px artwork without altering audio frames."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23181818'/%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='none' stroke='%23313131' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='19' fill='none' stroke='%230A84FF' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FFFFFF'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does FLAC Meta Injector reencode my existing FLAC or MP3 audio streams?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Never. For FLAC and MP3 files, tags and embedded artwork are written directly into Vorbis comment headers or ID3v2.4 frames while audio frames remain completely untouched."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need paid API keys to start tagging my library?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Apple iTunes, Deezer, MusicBrainz, and Songlink work without API keys. Optional Spotify, Discogs, and AcoustID keys can be added inside Settings for expanded catalog coverage."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does dry run mode protect my music archive?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Dry run mode runs the full acoustic fingerprint and six provider lookup, calculates confidence scores, and shows the exact proposed metadata diff while modifying zero bytes on disk."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Will multi artist splitting break bands like Earth, Wind & Fire or AC/DC?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. The artist splitter checks a 36 band protection list before separating featured collaborators, keeping compound names such as Earth, Wind & Fire, Tyler, The Creator, AC/DC, and Simon & Garfunkel intact."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
-  <body class="bg-transparent text-slate-100 select-none overflow-hidden m-0 p-0 antialiased">
+  <body class="bg-[#000000] text-[#F5F5F7] m-0 p-0 antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

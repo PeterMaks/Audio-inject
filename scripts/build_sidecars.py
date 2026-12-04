@@ -1,4 +1,3 @@
-# scripts/build_sidecars.py
 from __future__ import annotations
 
 import os
@@ -14,7 +13,6 @@ BRIDGE_ENTRY = ROOT_DIR / "src" / "flac_injector" / "bridge.py"
 
 
 def get_rust_target_triple() -> str:
-    """Query rustc for the exact host target triple (e.g. x86_64-pc-windows-msvc)."""
     rustc_bin = shutil.which("rustc")
     if not rustc_bin:
         cargo_rustc = (
@@ -36,7 +34,6 @@ def get_rust_target_triple() -> str:
 
 
 def build_python_bridge(target_triple: str, ext: str) -> Path:
-    """Freeze flac_injector.bridge into a single-file executable via PyInstaller."""
     exe_name = f"flac-bridge-{target_triple}"
     print(f"[1/3] Building standalone Python bridge: {exe_name}{ext} ...")
 
@@ -80,11 +77,9 @@ def build_python_bridge(target_triple: str, ext: str) -> Path:
 
 
 def stage_native_binary(binary_name: str, target_triple: str, ext: str) -> Path:
-    """Locate ffmpeg or fpcalc on PATH (or winget/choco packages) and copy it with Tauri's target-triple suffix."""
     dest = BINARIES_DIR / f"{binary_name}-{target_triple}{ext}"
     source = shutil.which(binary_name)
 
-    # Windows fallback search in WinGet or Chocolatey if not in current process PATH
     if not source and platform.system() == "Windows":
         local_app_data = Path(os.environ.get("LOCALAPPDATA", ""))
         candidates = list(

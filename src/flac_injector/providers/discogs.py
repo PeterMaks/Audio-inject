@@ -1,5 +1,3 @@
-"""Discogs Database API provider for exhaustive physical releases, styles, and credits."""
-
 import re
 from typing import Any
 
@@ -10,8 +8,6 @@ from flac_injector.providers.base import BaseMetadataProvider
 
 
 class DiscogsProvider(BaseMetadataProvider):
-    """Discogs API provider for rich release metadata, styles, and vinyl/CD catalog info."""
-
     name: str = "discogs"
 
     def __init__(self, **kwargs: Any) -> None:
@@ -20,13 +16,11 @@ class DiscogsProvider(BaseMetadataProvider):
 
     @staticmethod
     def _sanitize_discogs_name(name: str | None) -> str:
-        """Strip Discogs numeric disambiguation suffixes like 'Artist (2)'."""
         if not name:
             return ""
         return re.sub(r"\s*\(\d+\)$", "", name).strip()
 
     def _get_auth_headers(self) -> dict[str, str]:
-        """Build request headers with Discogs token authentication."""
         headers: dict[str, str] = {
             "User-Agent": self.settings.musicbrainz_user_agent,
             "Accept": "application/json",
@@ -36,7 +30,6 @@ class DiscogsProvider(BaseMetadataProvider):
         return headers
 
     async def fetch_cover_art(self, url: str) -> tuple[bytes, str] | None:
-        """Download cover art image bytes, passing Discogs token if applicable."""
         try:
             headers = self._get_auth_headers()
             resp = await self.request("GET", url, headers=headers)
@@ -52,11 +45,9 @@ class DiscogsProvider(BaseMetadataProvider):
         fingerprint: str,
         duration: float,
     ) -> list[TrackMetadata]:
-        """Acoustic fingerprinting is not supported by Discogs; returns empty list."""
         return []
 
     async def lookup_by_isrc(self, isrc: str) -> list[TrackMetadata]:
-        """Search Discogs database for releases matching an ISRC identifier."""
         if not self.settings.discogs_token:
             return []
 
@@ -96,7 +87,6 @@ class DiscogsProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        """Search Discogs release database by track title, artist, and optional album."""
         if not self.settings.discogs_token:
             return []
 
@@ -130,7 +120,6 @@ class DiscogsProvider(BaseMetadataProvider):
                         results.append(meta)
                         continue
 
-                # Fallback to search item summary
                 meta = self._parse_search_item(item, query_title=title, query_artist=artist)
                 if meta:
                     results.append(meta)
@@ -140,7 +129,6 @@ class DiscogsProvider(BaseMetadataProvider):
             return []
 
     async def _fetch_release_detail(self, release_id: int | str) -> dict[str, Any] | None:
-        """Fetch full release details including complete tracklist, credits, and images."""
         url = f"https://api.discogs.com/releases/{release_id}"
         try:
             resp = await self.request("GET", url, headers=self._get_auth_headers())
@@ -156,11 +144,9 @@ class DiscogsProvider(BaseMetadataProvider):
         query_title: str,
         query_artist: str | None = None,
     ) -> TrackMetadata | None:
-        """Parse Discogs release detail JSON into canonical TrackMetadata."""
         album_name = detail.get("title", "Unknown Album")
         release_id = str(detail.get("id", ""))
 
-        # Resolve release artist
         release_artists = detail.get("artists", [])
         primary_artist = (
             self._sanitize_discogs_name(release_artists[0].get("name"))
@@ -189,7 +175,6 @@ class DiscogsProvider(BaseMetadataProvider):
             elif not matched_track:
                 matched_track = t
 
-        # Track metadata
         track_title = matched_track.get("title") if matched_track else (query_title or album_name)
         track_pos = (
             str(matched_track.get("position", ""))
@@ -197,7 +182,6 @@ class DiscogsProvider(BaseMetadataProvider):
             else None
         )
 
-        # Track artist if specified individually
         track_artist = primary_artist
         if matched_track and matched_track.get("artists"):
             t_artists = matched_track["artists"]
@@ -206,7 +190,6 @@ class DiscogsProvider(BaseMetadataProvider):
                     self._sanitize_discogs_name(t_artists[0].get("name")) or primary_artist
                 )
 
-        # Composer / Writer from extraartists
         composer: str | None = None
         composers_list: list[str] = []
         extra_artists = []
@@ -228,7 +211,6 @@ class DiscogsProvider(BaseMetadataProvider):
         if composers_list:
             composer = ", ".join(composers_list)
 
-        # Date & Year
         date_str = str(detail.get("released") or detail.get("year") or "").strip()
         year_str = (
             str(detail.get("year", ""))
@@ -236,7 +218,6 @@ class DiscogsProvider(BaseMetadataProvider):
             else (date_str[:4] if len(date_str) >= 4 and date_str[:4].isdigit() else None)
         )
 
-        # Genres and Styles combined
         genres: list[str] = []
         for g in detail.get("genres", []):
             if g and g not in genres:
@@ -245,7 +226,6 @@ class DiscogsProvider(BaseMetadataProvider):
             if s and s not in genres:
                 genres.append(s)
 
-        # Labels & Barcode
         label: str | None = None
         labels = detail.get("labels", [])
         if labels and isinstance(labels[0], dict):
@@ -262,7 +242,6 @@ class DiscogsProvider(BaseMetadataProvider):
                 elif "isrc" in i_type and not isrc:
                     isrc = val
 
-        # Cover Art
         cover_url: str | None = None
         cover_w: int | None = None
         cover_h: int | None = None
@@ -310,7 +289,6 @@ class DiscogsProvider(BaseMetadataProvider):
         query_title: str,
         query_artist: str | None = None,
     ) -> TrackMetadata | None:
-        """Parse Discogs search item summary into TrackMetadata."""
         item_title = item.get("title", "")
         if " - " in item_title:
             artist_part, album_part = item_title.split(" - ", 1)

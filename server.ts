@@ -73,7 +73,6 @@ function browseWorkspace(targetPath?: string | null) {
       }
     }
   } catch {
-    // Ignore unreadable directories
   }
 
   const parentDir = path.dirname(resolved);

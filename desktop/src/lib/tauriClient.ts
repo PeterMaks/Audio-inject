@@ -25,10 +25,8 @@ export interface LibraryPreset {
   path: string;
 }
 
-// Always runs in browser mode inside AI Studio
 export const isTauriEnvironment = (): boolean => false;
 
-// Same-origin WebSocket RPC bridge multiplexed on port 3000 (/ws)
 let socket: WebSocket | null = null;
 let socketPromise: Promise<WebSocket> | null = null;
 const pendingRequests = new Map<
@@ -123,7 +121,6 @@ export const checkSystemHealth = async (): Promise<HealthStatus> => {
       const res = await fetch("/api/health");
       if (res.ok) return (await res.json()) as HealthStatus;
     } catch {
-      // Fallback offline status
     }
     return {
       python_version: "Offline",
@@ -255,7 +252,6 @@ export const uploadAudioFiles = async (files: FileList | File[]): Promise<string
   return data.paths || [];
 };
 
-// No-op window controls in browser mode
 export const minimizeWindow = async (): Promise<void> => {};
 export const maximizeWindow = async (): Promise<void> => {};
 export const closeWindow = async (): Promise<void> => {};
@@ -270,7 +266,6 @@ export const onInjectorProgress = async (
   };
 };
 
-// Trigger browser native file input and upload chosen files to the backend workspace
 export const pickAudioFiles = async (): Promise<string[]> => {
   return new Promise<string[]>((resolve) => {
     const input = document.createElement("input");
@@ -309,7 +304,7 @@ export const pickAudioFiles = async (): Promise<string[]> => {
   });
 };
 
-// Folder picker callback registered by App's FolderPickerModal (avoids window.prompt in iframes)
+// Avoids window.prompt inside iframes.
 type FolderPickerRequester = (options?: {
   title?: string;
   confirmLabel?: string;

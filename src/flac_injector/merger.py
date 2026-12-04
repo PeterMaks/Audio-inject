@@ -1,5 +1,3 @@
-"""Waterfall metadata aggregation and fuzzy-match confidence scoring."""
-
 from typing import Any
 
 from rapidfuzz import fuzz
@@ -13,8 +11,6 @@ def calculate_confidence(
     file_duration: float,
     hints: dict[str, Any],
 ) -> float:
-    """Calculate normalized confidence score (0.0 to 1.0) for a candidate track."""
-    # Discard unknown / placeholder candidates immediately
     cand_title_lower = candidate.title.strip().lower()
     cand_artist_lower = candidate.artist.strip().lower()
     if cand_title_lower in ("unknown", "unknown title", "untitled", ""):
@@ -26,10 +22,9 @@ def calculate_confidence(
     hint_artist = str(hints.get("artist") or "").strip().lower()
     hint_album = str(hints.get("album") or "").strip().lower()
 
-    # 1. Authoritative confidence if resolved via fingerprint or ISRC
     if candidate.acoustid_id or candidate.musicbrainz_trackid:
         base_score = max(0.92, candidate.confidence_score)
-        # Guard against AcoustID crowdsourced collisions when clear hints exist
+        # Guard against AcoustID collisions when hints exist.
         if hint_title and hint_artist:
             title_sim = fuzz.token_sort_ratio(candidate.title.lower(), hint_title) / 100.0
             artist_sim = fuzz.token_sort_ratio(candidate.artist.lower(), hint_artist) / 100.0
@@ -38,7 +33,6 @@ def calculate_confidence(
     elif candidate.isrc:
         base_score = max(0.90, candidate.confidence_score)
     else:
-        # Calculate textual similarity against hints
         hint_title = str(hints.get("title") or "").strip().lower()
         hint_artist = str(hints.get("artist") or "").strip().lower()
         hint_album = str(hints.get("album") or "").strip().lower()
@@ -65,7 +59,6 @@ def calculate_confidence(
                 max(0.75, candidate.confidence_score) if candidate.confidence_score > 0 else 0.50
             )
 
-    # Check for duration delta penalty or match bonus if candidate has duration info
     candidate_dur = hints.get("candidate_duration") or hints.get("duration")
     if candidate_dur and file_duration > 0:
         try:
@@ -73,7 +66,6 @@ def calculate_confidence(
             if delta <= 3.0:
                 base_score = min(1.0, base_score + 0.05)
             else:
-                # Deduct up to 0.40 based on duration delta
                 penalty = min(0.40, (delta - 3.0) / 20.0)
                 base_score -= penalty
         except (ValueError, TypeError):
@@ -88,30 +80,24 @@ def aggregate_candidates(
     hints: dict[str, Any],
     confidence_threshold: float = 0.70,
 ) -> TrackMetadata | None:
-    """Perform waterfall aggregation across multiple candidate tracks."""
     if not candidates:
         return None
 
-    # Recalculate confidence for each candidate
     scored_candidates: list[tuple[float, TrackMetadata]] = []
     for cand in candidates:
         score = calculate_confidence(cand, file_duration, hints)
         cand.confidence_score = score
         scored_candidates.append((score, cand))
 
-    # Sort candidates by descending confidence score
     scored_candidates.sort(key=lambda x: x[0], reverse=True)
     best_score, best_candidate = scored_candidates[0]
 
     if best_score < confidence_threshold:
         return None
 
-    # Clone the best candidate to start composite aggregation
     merged = best_candidate.model_copy(deep=True)
 
-    # Waterfall field enrichment from remaining candidates
     for _, cand in scored_candidates[1:]:
-        # 0. Replace placeholder album or artist with real metadata from remaining candidates
         if merged.album.strip().lower() in ("unknown album", "unknown", "untitled", ""):
             if cand.album and cand.album.strip().lower() not in (
                 "unknown album",
@@ -132,24 +118,19 @@ def aggregate_candidates(
                 merged.artist = cand.artist
                 merged.artists = cand.artists
         elif cand.artists and len(cand.artists) > len(merged.artists):
-            # Prefer candidate with more granular/complete multi-artist credit
             merged.artists = cand.artists
 
-        # 1. Fill missing ISRC
         if not merged.isrc and cand.isrc:
             merged.isrc = cand.isrc
 
-        # 2. Fill musical attributes: BPM & Explicit
         if merged.bpm is None and cand.bpm is not None:
             merged.bpm = cand.bpm
         if merged.explicit is None and cand.explicit is not None:
             merged.explicit = cand.explicit
 
-        # 3. Fill missing genres
         if not merged.genre and cand.genre:
             merged.genre = cand.genre
 
-        # 4. Fill missing track/disc numbers
         if not merged.track_number and cand.track_number:
             merged.track_number = cand.track_number
         if not merged.track_total and cand.track_total:
@@ -159,7 +140,6 @@ def aggregate_candidates(
         if not merged.disc_total and cand.disc_total:
             merged.disc_total = cand.disc_total
 
-        # 5. Fill missing MusicBrainz identifiers
         if not merged.musicbrainz_trackid and cand.musicbrainz_trackid:
             merged.musicbrainz_trackid = cand.musicbrainz_trackid
         if not merged.musicbrainz_albumid and cand.musicbrainz_albumid:
@@ -169,11 +149,9 @@ def aggregate_candidates(
         if not merged.acoustid_id and cand.acoustid_id:
             merged.acoustid_id = cand.acoustid_id
 
-        # 6. Fill missing date
         if not merged.date and cand.date:
             merged.date = cand.date
 
-        # 7. Fill missing label, barcode, composer, copyright
         if not merged.label and cand.label:
             merged.label = cand.label
         if not merged.barcode and cand.barcode:
@@ -183,13 +161,10 @@ def aggregate_candidates(
         if not merged.copyright and cand.copyright:
             merged.copyright = cand.copyright
 
-        # 8. Merge extra tags
         for k, v in cand.extra_tags.items():
             if k not in merged.extra_tags:
                 merged.extra_tags[k] = v
 
-    # Cover Art Waterfall: Select the candidate with the highest resolution verified cover art
-    # Verify merged track's candidate cover art first
     if merged.cover_art_url:
         if not verify_artwork_candidate(
             merged,
@@ -207,7 +182,6 @@ def aggregate_candidates(
 
     for _, cand in scored_candidates:
         if cand.cover_art_url:
-            # Enforce strict candidate verification gate using RapidFuzz
             if not verify_artwork_candidate(
                 merged,
                 candidate_artist=cand.artist,
@@ -225,7 +199,6 @@ def aggregate_candidates(
                 merged.cover_art_width = cand.cover_art_width
                 merged.cover_art_height = cand.cover_art_height
 
-    # Canonical album resolution: data album -> single label ('{title} - Single') -> 'Unknown Album'
     merged.album = resolve_album_name(
         album=merged.album,
         title=merged.title,

@@ -85,15 +85,10 @@ export async function findBinary(name: string): Promise<string | null> {
   }
 }
 
-/**
- * Bootstrap a realistic demo-library directory with real FLAC, MP3, and WAV audio files
- * using the existing fixture and real FFmpeg synthesis.
- */
 export async function ensureDemoLibrary(workspaceRoot: string): Promise<string> {
   const demoDir = path.join(workspaceRoot, "demo-library");
   fs.mkdirSync(demoDir, { recursive: true });
 
-  // 1. Copy the real Daft Punk - Technologic.mp3 fixture (complete ID3v2.4 + 1500x1500 art)
   const fixtureMp3 = path.join(
     workspaceRoot,
     "tests",
@@ -108,7 +103,6 @@ export async function ensureDemoLibrary(workspaceRoot: string): Promise<string> 
   const ffmpegBin = await findBinary("ffmpeg");
   if (!ffmpegBin) return demoDir;
 
-  // 2. Generate Daft Punk - One More Time.flac (lossless FLAC, intentionally missing ALBUM/DATE/GENRE/Art)
   const demoFlac1 = path.join(demoDir, "Daft Punk - One More Time.flac");
   if (!fs.existsSync(demoFlac1)) {
     try {
@@ -129,11 +123,9 @@ export async function ensureDemoLibrary(workspaceRoot: string): Promise<string> 
         demoFlac1,
       ]);
     } catch {
-      // Non-fatal if ffmpeg synthesis fails
     }
   }
 
-  // 3. Generate Earth, Wind & Fire - September.flac (compound artist, intentionally missing tags/art)
   const demoFlac2 = path.join(demoDir, "Earth, Wind & Fire - September.flac");
   if (!fs.existsSync(demoFlac2)) {
     try {
@@ -158,11 +150,9 @@ export async function ensureDemoLibrary(workspaceRoot: string): Promise<string> 
         demoFlac2,
       ]);
     } catch {
-      // Non-fatal
     }
   }
 
-  // 4. Generate Kraftwerk - The Robots.wav (uncompressed 24-bit 48kHz WAV master for WAV-to-FLAC Studio)
   const demoWav = path.join(demoDir, "Kraftwerk - The Robots.wav");
   const demoWavFlac = path.join(demoDir, "Kraftwerk - The Robots.flac");
   if (!fs.existsSync(demoWav) && !fs.existsSync(demoWavFlac)) {
@@ -180,7 +170,6 @@ export async function ensureDemoLibrary(workspaceRoot: string): Promise<string> 
         demoWav,
       ]);
     } catch {
-      // Non-fatal
     }
   }
 
@@ -246,7 +235,6 @@ function normalizeNativeTags(
   }
   if (common.acoustid_id) setTag("ACOUSTID_ID", common.acoustid_id);
 
-  // Also check raw Vorbis / ID3 TXXX tags for extra canonical keys
   for (const tagList of Object.values(metadata.native)) {
     for (const entry of tagList) {
       const idUpper = entry.id.toUpperCase();
@@ -408,7 +396,6 @@ export async function runScanPaths(
       if (onlyIncomplete && !inspected.is_incomplete) continue;
       items.push(inspected);
     } catch {
-      // Skip corrupted/unreadable files cleanly
     }
   }
 
@@ -445,7 +432,6 @@ export async function runFingerprintFile(filePath: string): Promise<{
   const hints = parseFilenameMetadata(absPath);
   const inspected = await inspectAudioFile(absPath, false);
 
-  // Try real fpcalc if present on PATH
   const fpcalcBin = await findBinary(settings.FPCALC_PATH || "fpcalc");
   if (fpcalcBin) {
     try {
@@ -463,11 +449,9 @@ export async function runFingerprintFile(filePath: string): Promise<{
         };
       }
     } catch {
-      // Fallback to PCM acoustic hash below
     }
   }
 
-  // Deterministic acoustic waveform hash via FFmpeg raw PCM output (or file bytes fallback)
   let digestInput: Buffer;
   const ffmpegBin = await findBinary("ffmpeg");
   if (ffmpegBin) {
@@ -514,10 +498,6 @@ export async function runFingerprintFile(filePath: string): Promise<{
   };
 }
 
-/**
- * Write metadata tags and optional cover art into a FLAC or MP3 file using FFmpeg
- * without re-encoding the audio stream (-c:a copy).
- */
 export async function writeTagsAndArtwork(
   filePath: string,
   meta: TrackMetadataCandidate,
@@ -534,7 +514,6 @@ export async function writeTagsAndArtwork(
   const current = await inspectAudioFile(absPath, false);
   const proposedVorbis = toVorbisComments(meta);
 
-  // Merge tags respecting overwriteExisting flag
   const finalTags: Record<string, string[]> = {};
   if (!overwriteExisting) {
     for (const [k, vals] of Object.entries(current.existing_tags)) {
@@ -578,7 +557,6 @@ export async function writeTagsAndArtwork(
       args.push("-id3v2_version", "4");
     }
 
-    // Clear existing metadata first to avoid stale duplicates
     args.push("-map_metadata", "-1");
 
     for (const [key, values] of Object.entries(finalTags)) {
@@ -595,7 +573,7 @@ export async function writeTagsAndArtwork(
       throw new Error("FFmpeg produced an empty output file");
     }
 
-    // Atomic replacement (copy + unlink handles cross-device /tmp -> workspace)
+    // Copy then unlink to support cross-device moves.
     fs.copyFileSync(tmpOut, absPath);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -643,14 +621,12 @@ export async function convertAudioToFlac(
     { timeout: 60000 }
   );
 
-  // Verify lossless output header integrity
   await inspectAudioFile(destPath, false);
 
   if (options.deleteOriginal && absSrc !== destPath) {
     try {
       fs.unlinkSync(absSrc);
     } catch {
-      // Ignore cleanup failure
     }
   }
 
@@ -711,7 +687,6 @@ export async function runInjectPipeline(
     try {
       let scanRes = await inspectAudioFile(filePath, false);
 
-      // WAV conversion if enabled
       if (["wav", "wave", "aiff", "aif"].includes(scanRes.audio_format.toLowerCase())) {
         if (!convertWav) {
           skipped++;
@@ -752,7 +727,6 @@ export async function runInjectPipeline(
         continue;
       }
 
-      // Stage 1: Fingerprint & filename hints
       emitProgress({
         type: "progress",
         stage: "fingerprint",
@@ -771,7 +745,6 @@ export async function runInjectPipeline(
 
       const allCandidates: TrackMetadataCandidate[] = [];
 
-      // Stage 2: Songlink (if direct URL supplied)
       if (params.songLink) {
         emitProgress({
           type: "progress",
@@ -784,7 +757,6 @@ export async function runInjectPipeline(
       }
 
       if (hints.title) {
-        // Stage 3: MusicBrainz
         emitProgress({
           type: "progress",
           stage: "acoustid",
@@ -793,7 +765,6 @@ export async function runInjectPipeline(
           message: `Querying MusicBrainz for "${hints.title}"…`,
         });
 
-        // Stage 4: Apple iTunes & Deezer in parallel
         emitProgress({
           type: "progress",
           stage: "itunes",
@@ -826,7 +797,6 @@ export async function runInjectPipeline(
         }
       }
 
-      // Stage 5: Waterfall merge & confidence scoring
       emitProgress({
         type: "progress",
         stage: "merge",
@@ -859,7 +829,6 @@ export async function runInjectPipeline(
         continue;
       }
 
-      // Stage 6: Fetch high-resolution artwork
       let coverArt: { bytes: Buffer; mime: string } | null = null;
       if (best.cover_art_url && (!scanRes.has_cover_art || overwrite)) {
         emitProgress({

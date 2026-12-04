@@ -1,5 +1,3 @@
-"""Pytest fixtures and synthetic audio generators (FLAC, MP3, WAV) using ffmpeg."""
-
 import io
 import shutil
 import subprocess
@@ -13,12 +11,10 @@ from PIL import Image
 
 
 def get_ffmpeg_binary() -> str:
-    """Find ffmpeg executable in system, PATH, or WinGet package directories."""
     bin_path = shutil.which("ffmpeg")
     if bin_path:
         return bin_path
 
-    # Check WinGet package installations
     winget_packages = Path.home() / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
     if winget_packages.is_dir():
         for candidate in winget_packages.glob("**/ffmpeg.exe"):
@@ -29,7 +25,6 @@ def get_ffmpeg_binary() -> str:
 
 
 def generate_flac_audio(output_path: Path, duration_seconds: int = 2) -> Path:
-    """Generate a clean, untagged synthetic FLAC audio file using ffmpeg."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = get_ffmpeg_binary()
 
@@ -58,7 +53,6 @@ def generate_flac_audio(output_path: Path, duration_seconds: int = 2) -> Path:
 
 
 def generate_wav_audio(output_path: Path, duration_seconds: int = 2) -> Path:
-    """Generate a clean synthetic WAV audio file using ffmpeg."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = get_ffmpeg_binary()
 
@@ -78,7 +72,6 @@ def generate_wav_audio(output_path: Path, duration_seconds: int = 2) -> Path:
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed to create synthetic WAV: {proc.stderr}")
 
-    # Ensure clean tags
     try:
         w = WAVE(str(output_path))
         if w.tags:
@@ -91,7 +84,6 @@ def generate_wav_audio(output_path: Path, duration_seconds: int = 2) -> Path:
 
 
 def generate_mp3_audio(output_path: Path, duration_seconds: int = 2) -> Path:
-    """Generate a clean synthetic MP3 audio file using ffmpeg."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = get_ffmpeg_binary()
 
@@ -120,7 +112,6 @@ def generate_mp3_audio(output_path: Path, duration_seconds: int = 2) -> Path:
 
 
 def create_dummy_image_bytes(width: int = 600, height: int = 600, color: str = "blue") -> bytes:
-    """Create JPEG image bytes for mock cover art."""
     img = Image.new("RGB", (width, height), color=color)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=90)
@@ -129,35 +120,30 @@ def create_dummy_image_bytes(width: int = 600, height: int = 600, color: str = "
 
 @pytest.fixture(scope="session")
 def fixtures_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Fixture directory for audio test files."""
     fix_dir = tmp_path_factory.mktemp("audio_fixtures")
     return fix_dir
 
 
 @pytest.fixture
 def untagged_flac(fixtures_dir: Path) -> Path:
-    """A clean 2-second FLAC with no Vorbis comments and no Picture block."""
     target = fixtures_dir / "untagged_track.flac"
     return generate_flac_audio(target, duration_seconds=2)
 
 
 @pytest.fixture
 def untagged_wav(fixtures_dir: Path) -> Path:
-    """A clean 2-second WAV uncompressed audio file."""
     target = fixtures_dir / "sample_recording.wav"
     return generate_wav_audio(target, duration_seconds=2)
 
 
 @pytest.fixture
 def untagged_mp3(fixtures_dir: Path) -> Path:
-    """A clean 2-second MP3 file without tags."""
     target = fixtures_dir / "sample_track.mp3"
     return generate_mp3_audio(target, duration_seconds=2)
 
 
 @pytest.fixture
 def tagged_flac(fixtures_dir: Path) -> Path:
-    """A 2-second FLAC with complete Vorbis comments and embedded cover art."""
     target = fixtures_dir / "tagged_track.flac"
     generate_flac_audio(target, duration_seconds=2)
 
@@ -185,7 +171,6 @@ def tagged_flac(fixtures_dir: Path) -> Path:
 
 @pytest.fixture
 def partial_flac(fixtures_dir: Path) -> Path:
-    """A 2-second FLAC with only TITLE tag and missing cover art."""
     target = fixtures_dir / "01 - Daft Punk - One More Time.flac"
     generate_flac_audio(target, duration_seconds=2)
 

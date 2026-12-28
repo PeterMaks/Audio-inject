@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
-  ArrowLeft,
   ArrowsClockwise,
   CheckCircle,
   Compass,
-  Disc,
   FolderPlus,
   ListChecks,
   Plus,
@@ -42,11 +40,11 @@ import {
   runScan,
 } from "./lib/tauriClient";
 
-interface AppleToast {
+interface Toast {
   id: number;
   type: "success" | "error" | "info";
   title: string;
-  message: string;
+  message?: string;
 }
 
 // The sample files ship with the repository, not with the desktop installer.
@@ -108,7 +106,7 @@ export const App: React.FC = () => {
   );
   const [injectResults, setInjectResults] = useState<InjectItemResult[]>([]);
   const [convertResults, setConvertResults] = useState<ConvertItemResult[]>([]);
-  const [toast, setToast] = useState<AppleToast | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   const [folderPickerState, setFolderPickerState] = useState<{
     open: boolean;
     title: string;
@@ -156,7 +154,7 @@ export const App: React.FC = () => {
   }, []);
 
   const showToast = useCallback(
-    (type: "success" | "error" | "info", title: string, message: string) => {
+    (type: "success" | "error" | "info", title: string, message?: string) => {
       const id = Date.now();
       setToast({ id, type, title, message });
       setTimeout(() => {
@@ -254,11 +252,7 @@ export const App: React.FC = () => {
         });
         setActiveTab(targetTab);
 
-        showToast(
-          "success",
-          "Library scanned",
-          `Loaded ${res.items.length} audio tracks · ${res.incomplete} incomplete`
-        );
+        showToast("success", "Library scanned");
       } catch (e) {
         console.error("Scanning failed:", e);
         showToast("error", "Scan failed", String(e));
@@ -333,7 +327,7 @@ export const App: React.FC = () => {
     setInjectResults([]);
     setConvertResults([]);
     setConfirmClear(false);
-    showToast("info", "Library cleared", "Removed loaded tracks from session");
+    showToast("info", "Library cleared", "Your files were not changed");
   };
 
   const handleStartInject = async (params: {
@@ -358,7 +352,7 @@ export const App: React.FC = () => {
       showToast(
         "success",
         params.dryRun ? "Dry run complete" : "Metadata injected",
-        `Processed ${res.processed} tracks · ${res.success} succeeded`
+        `${res.success} of ${res.processed} succeeded`
       );
 
       if (scannedItems.length > 0) {
@@ -427,8 +421,8 @@ export const App: React.FC = () => {
 
       showToast(
         "success",
-        "WAV encoding complete",
-        `Converted ${res.converted} files to lossless FLAC`
+        "Conversion complete",
+        `${res.converted} ${res.converted === 1 ? "file" : "files"} converted to FLAC`
       );
 
       if (scannedItems.length > 0) {
@@ -496,33 +490,12 @@ export const App: React.FC = () => {
     return { incompleteCount: inc, wavCount: wav };
   }, [scannedItems]);
 
-  const viewMeta: Record<ActiveTab, { title: string; subtitle: string }> = {
-    scan: {
-      title: "Library",
-      subtitle:
-        scannedItems.length > 0
-          ? `${scannedItems.length} tracks loaded · ${incompleteCount} awaiting metadata`
-          : "Import FLAC, MP3, or uncompressed WAV masters",
-    },
-    inject: {
-      title: "Waterfall injector",
-      subtitle:
-        "Multi provider acoustic resolution and 3000px master artwork embedding",
-    },
-    inspect: {
-      title: "Track inspector",
-      subtitle:
-        "Inspect Vorbis comments, ID3v2.4 frames, Chromaprint hashes, and artwork",
-    },
-    convert: {
-      title: "WAV to FLAC studio",
-      subtitle: "Bit exact FFmpeg lossless encoding with automatic tagging",
-    },
-    settings: {
-      title: "Settings",
-      subtitle:
-        "Configure streaming credentials, acoustic lookup, and thresholds",
-    },
+  const viewTitles: Record<ActiveTab, string> = {
+    scan: "Library",
+    inject: "Inject metadata",
+    inspect: "Track inspector",
+    convert: "WAV to FLAC",
+    settings: "Settings",
   };
 
   return (
@@ -530,32 +503,24 @@ export const App: React.FC = () => {
       {viewMode === "notFound" ? (
         <div className="h-screen w-screen overflow-y-auto bg-[#000000] text-[#F5F5F7] flex items-center justify-center p-6">
           <div className="w-full max-w-md rounded-3xl bg-[#1F1F1F] border border-white/10 p-8 text-center flex flex-col items-center">
-            <div className="rounded-2xl bg-[#272727] border border-white/10 p-4 mb-6">
-              <Compass size={28} weight="regular" className="text-[#0A84FF]" />
-            </div>
-            <span className="caption-3 text-[#A1A1A6] uppercase">
-              Route unavailable
-            </span>
-            <h1 className="heading-4 text-[#F5F5F7] mt-2">View not found</h1>
+            <h1 className="heading-4 text-[#F5F5F7]">Page not found</h1>
             <p className="body-6 text-[#A1A1A6] mt-2">
-              The requested studio view does not exist. Return to the product
-              overview or open the local audio workspace.
+              This address does not match any page. Go back to the overview or
+              open the studio.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
               <button
                 type="button"
                 onClick={handleReturnToLanding}
-                className="apple-btn-secondary rounded-xl button-sm gap-2 px-4 py-2"
+                className="apple-btn-secondary rounded-xl button-sm px-4 py-2"
               >
-                <ArrowLeft size={16} weight="bold" />
                 <span>Return to overview</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleLaunchStudio({ tab: "scan" })}
-                className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2"
+                className="apple-btn-primary rounded-xl button-sm px-4 py-2"
               >
-                <Disc size={16} weight="fill" />
                 <span>Open studio</span>
               </button>
             </div>
@@ -578,10 +543,10 @@ export const App: React.FC = () => {
                 initial={{ opacity: 0, y: -16, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -12, scale: 0.96 }}
-                transition={{ type: "spring", duration: 0.35, bounce: 0 }}
+                transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
                 className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] w-full max-w-md px-4 pointer-events-none"
               >
-                <div className="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl apple-chrome">
+                <div className="pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl apple-chrome bg-[#181818]">
                   {toast.type === "error" ? (
                     <WarningCircle
                       size={18}
@@ -603,9 +568,11 @@ export const App: React.FC = () => {
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="body-4 text-[#F5F5F7]">{toast.title}</div>
-                    <div className="caption-4 text-[#A1A1A6] truncate">
-                      {toast.message}
-                    </div>
+                    {toast.message && (
+                      <div className="caption-4 text-[#A1A1A6] truncate">
+                        {toast.message}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -636,11 +603,15 @@ export const App: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-white/10 shrink-0">
                 <div className="min-w-0">
                   <h1 className="heading-5 text-[#F5F5F7]">
-                    {viewMeta[activeTab].title}
+                    {viewTitles[activeTab]}
                   </h1>
-                  <p className="caption-2 text-[#A1A1A6] mt-0.5 tabular-nums">
-                    {viewMeta[activeTab].subtitle}
-                  </p>
+                  {activeTab === "scan" && scannedItems.length > 0 && (
+                    <p className="caption-2 text-[#A1A1A6] mt-0.5 tabular-nums">
+                      {scannedItems.length}{" "}
+                      {scannedItems.length === 1 ? "track" : "tracks"},{" "}
+                      {incompleteCount} incomplete
+                    </p>
+                  )}
                 </div>
 
                 {activeTab !== "settings" && (
@@ -650,7 +621,6 @@ export const App: React.FC = () => {
                       type="button"
                       onClick={() => setRecursiveScan(!recursiveScan)}
                       aria-pressed={recursiveScan}
-                      title="Toggle recursive subfolder scanning"
                       className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg button-xsm border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF] ${
                         recursiveScan
                           ? "bg-[#0A84FF]/15 text-[#0A84FF] border-[#0A84FF]/35"
@@ -658,7 +628,7 @@ export const App: React.FC = () => {
                       }`}
                     >
                       <ListChecks size={14} weight="bold" />
-                      <span>Recursive {recursiveScan ? "on" : "off"}</span>
+                      <span>Subfolders {recursiveScan ? "on" : "off"}</span>
                     </button>
                   )}
 
@@ -668,13 +638,12 @@ export const App: React.FC = () => {
                         type="button"
                         onClick={handleRescan}
                         disabled={isScanning}
-                        title="Rescan current library tracks"
                         className="apple-btn-secondary rounded-lg button-xsm gap-2"
                       >
                         <ArrowsClockwise
                           size={14}
                           weight="bold"
-                          className="text-[#30D158]"
+                          className="text-[#A1A1A6]"
                         />
                         <span>Rescan</span>
                       </button>
@@ -810,15 +779,7 @@ export const App: React.FC = () => {
                   )}
 
                   {activeTab === "settings" && (
-                    <SettingsModal
-                      onSaved={() =>
-                        showToast(
-                          "success",
-                          "Settings saved",
-                          "Configuration updated on disk"
-                        )
-                      }
-                    />
+                    <SettingsModal />
                   )}
                 </div>
               )}

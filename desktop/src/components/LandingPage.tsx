@@ -1,11 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowRight,
-  Disc,
-  MagnifyingGlass,
-  Sliders,
-  Sparkle,
+  GithubLogo,
   Waveform,
 } from "@phosphor-icons/react";
 import {
@@ -14,9 +10,9 @@ import {
   HOW_IT_WORKS_STEPS,
   PROBLEM_SOLUTIONS,
 } from "../data/landingData";
+import { REPO_URL } from "../lib/repo";
 import { ActiveTab } from "./Sidebar";
 import { LandingWaterfallPreview } from "./LandingWaterfallPreview";
-import { TaglineRevealSection } from "./TaglineRevealSection";
 import { LandingFormatSafetySection } from "./LandingFormatSafetySection";
 import { LandingFaqAndFooter } from "./LandingFaqAndFooter";
 
@@ -36,19 +32,10 @@ const NAV_ITEMS = [
 
 const BASE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-const SPRING_TAB = {
-  type: "spring" as const,
-  duration: 0.4,
-  bounce: 0,
+const TAB_TRANSITION = {
+  duration: 0.2,
+  ease: [0.23, 1, 0.32, 1] as [number, number, number, number],
 };
-
-const CAPABILITY_ICONS = [
-  MagnifyingGlass,
-  Sparkle,
-  Sliders,
-  Waveform,
-  Disc,
-] as const;
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onLaunchStudio,
@@ -173,7 +160,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {isActive && (
                     <motion.span
                       layoutId="nav-active-pill"
-                      transition={SPRING_TAB}
+                      transition={TAB_TRANSITION}
                       className="absolute inset-0 rounded-full bg-[#272727] border border-white/12"
                       aria-hidden="true"
                     />
@@ -185,6 +172,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full px-3 py-2 caption-1 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
+              aria-label="Source code on GitHub"
+            >
+              <GithubLogo size={18} className="shrink-0" />
+              <span className="hidden lg:inline">GitHub</span>
+            </a>
             <button
               type="button"
               onClick={() => onLaunchStudio({ tab: "scan" })}
@@ -207,7 +204,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     y: mobileMenuOpen ? 5 : 1,
                     rotate: mobileMenuOpen ? 45 : 0,
                   }}
-                  transition={{ duration: 0.5, ease: BASE_EASE }}
+                  transition={{ duration: 0.2, ease: BASE_EASE }}
                   className="absolute left-0 top-0 w-4 h-0.5 rounded-full bg-[#F5F5F7] origin-center"
                 />
                 <motion.span
@@ -215,7 +212,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     y: mobileMenuOpen ? 5 : 9,
                     rotate: mobileMenuOpen ? -45 : 0,
                   }}
-                  transition={{ duration: 0.5, ease: BASE_EASE }}
+                  transition={{ duration: 0.2, ease: BASE_EASE }}
                   className="absolute left-0 top-0 w-4 h-0.5 rounded-full bg-[#F5F5F7] origin-center"
                 />
               </span>
@@ -230,7 +227,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: BASE_EASE }}
+            transition={{ duration: 0.2, ease: BASE_EASE }}
             className="fixed inset-0 z-50 bg-[#000000]/95 backdrop-blur-2xl flex flex-col justify-between p-6 md:hidden"
             role="dialog"
             aria-modal="true"
@@ -252,13 +249,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <motion.span
                     initial={{ y: 1, rotate: 0 }}
                     animate={{ y: 5, rotate: 45 }}
-                    transition={{ duration: 0.5, ease: BASE_EASE }}
+                    transition={{ duration: 0.2, ease: BASE_EASE }}
                     className="absolute left-0 top-0 w-4 h-0.5 rounded-full bg-[#F5F5F7] origin-center"
                   />
                   <motion.span
                     initial={{ y: 9, rotate: 0 }}
                     animate={{ y: 5, rotate: -45 }}
-                    transition={{ duration: 0.5, ease: BASE_EASE }}
+                    transition={{ duration: 0.2, ease: BASE_EASE }}
                     className="absolute left-0 top-0 w-4 h-0.5 rounded-full bg-[#F5F5F7] origin-center"
                   />
                 </span>
@@ -277,7 +274,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
                     duration: 0.16,
-                    delay: idx * 0.06,
+                    delay: idx * 0.03,
                     ease: BASE_EASE,
                   }}
                   onClick={() => scrollToSection(item.id)}
@@ -295,7 +292,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, delay: 0.24, ease: BASE_EASE }}
+              transition={{ duration: 0.16, delay: 0.15, ease: BASE_EASE }}
               className="flex flex-col gap-3"
             >
               <button
@@ -307,7 +304,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="apple-btn-primary rounded-xl button-md gap-2 w-full"
               >
                 <span>{primaryCtaLabel}</span>
-                <ArrowRight size={16} weight="bold" />
               </button>
 
               <button
@@ -318,7 +314,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 }}
                 className="caption-1 text-[#A1A1A6] hover:text-[#F5F5F7] py-2 text-center cursor-pointer"
               >
-                Explore with sample tracks
+                Open sample tracks
               </button>
             </motion.div>
           </motion.div>
@@ -331,24 +327,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, ease: BASE_EASE }}
+              transition={{ duration: 0.4, ease: BASE_EASE }}
               className="flex flex-col items-center text-center max-w-[680px]"
             >
-              <p className="caption-3 text-[#0A84FF]">
-                Lossless audio metadata workbench
-              </p>
 
-              <h1 className="heading-1 hero-gradient-text max-w-[680px] mt-3">
+              <h1 className="heading-1 text-[#F5F5F7] max-w-[680px]">
                 Archival metadata for
                 <br />
                 lossless audio libraries
               </h1>
 
               <p className="body-3 text-[#A1A1A6] max-w-[680px] mt-4">
-                Audit incomplete FLAC, MP3, WAV, and AIFF folders, resolve
-                canonical tags across six acoustic and catalog databases, embed
-                3000px square cover art, and encode studio WAV masters without
-                altering audio samples.
+                Find FLAC, MP3, WAV and AIFF files with missing tags, look them up
+                in music databases, and add tags and cover art. WAV and AIFF
+                files can also be converted to FLAC.
               </p>
 
               <div className="mt-8 flex flex-col items-center gap-3">
@@ -358,7 +350,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="apple-btn-primary rounded-xl button-md gap-2 px-4 py-2 whitespace-nowrap shrink-0"
                 >
                   <span>{primaryCtaLabel}</span>
-                  <ArrowRight size={16} weight="bold" />
                 </button>
 
                 <button
@@ -368,25 +359,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   }
                   className="inline-flex items-center gap-2 caption-1 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors cursor-pointer"
                 >
-                  <span>Explore with sample tracks</span>
-                  <ArrowRight
-                    size={14}
-                    weight="bold"
-                    className="text-[#0A84FF]"
-                  />
+                  <span>Open sample tracks</span>
                 </button>
               </div>
 
-              <p className="mt-6 caption-4 font-mono text-[#6E6E73] tabular-nums">
-                FLAC, MP3, WAV, and AIFF · Six metadata providers · Bit exact
-                stream copy
-              </p>
             </motion.div>
 
             <motion.div
               initial={{ opacity: 0, y: 32 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.1, ease: BASE_EASE }}
+              transition={{ duration: 0.4, delay: 0.05, ease: BASE_EASE }}
               className="w-full max-w-5xl min-w-0"
             >
               <LandingWaterfallPreview onOpenStudio={onLaunchStudio} />
@@ -399,47 +381,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           aria-labelledby="problems-heading"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-10">
-            <motion.div
-              initial={{ opacity: 0, y: 32 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{ duration: 0.7, ease: BASE_EASE }}
-              className="max-w-[680px]"
-            >
-              <p className="caption-3 text-[#0A84FF]">Problem to solution</p>
-              <h2
-                id="problems-heading"
-                className="heading-3 text-[#F5F5F7] mt-2"
-              >
-                Built for the messy edges of real music archives
+            <div className="max-w-[680px]">
+              <h2 id="problems-heading" className="heading-3 text-[#F5F5F7]">
+                What it fixes
               </h2>
-              <p className="mt-3 body-3 text-[#A1A1A6]">
-                Every safeguard addresses a failure mode that breaks standard
-                batch taggers on lossless collections.
-              </p>
-            </motion.div>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-              {PROBLEM_SOLUTIONS.map((item, idx) => (
-                <motion.article
+              {PROBLEM_SOLUTIONS.map((item) => (
+                <article
                   key={item.id}
-                  initial={{ opacity: 0, y: 32 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{
-                    duration: 0.7,
-                    delay: idx * 0.06,
-                    ease: BASE_EASE,
-                  }}
                   className="rounded-3xl bg-[#181818] border border-white/10 p-4 flex flex-col gap-3"
                 >
-                  <div className="flex items-center justify-between gap-2 px-2 pt-1">
-                    <span className="caption-3 text-[#FF9F0A]">Before</span>
-                    <span className="caption-4 font-mono tabular-nums text-[#F5F5F7] rounded-lg bg-[#272727] border border-white/10 px-2 py-1">
-                      {item.metricBadge}
-                    </span>
-                  </div>
-
                   <div className="rounded-lg bg-[#1F1F1F] border border-white/8 p-4">
                     <h3 className="title-3 text-[#F5F5F7]">
                       {item.problemTitle}
@@ -450,17 +403,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
 
                   <div className="rounded-lg bg-[#000000] border border-[#0A84FF]/30 p-4 flex-1">
-                    <span className="caption-3 text-[#30D158]">
-                      With FLAC Meta Injector
-                    </span>
-                    <h4 className="mt-1 title-3 text-[#F5F5F7]">
+                    <h4 className="title-3 text-[#F5F5F7]">
                       {item.solutionTitle}
                     </h4>
                     <p className="mt-1 body-6 text-[#A1A1A6]">
                       {item.solutionDetail}
                     </p>
                   </div>
-                </motion.article>
+                </article>
               ))}
             </div>
           </div>
@@ -472,130 +422,63 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           aria-labelledby="workflows-heading"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-10">
-            <motion.div
-              initial={{ opacity: 0, y: 32 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{ duration: 0.7, ease: BASE_EASE }}
-              className="max-w-[680px]"
-            >
-              <p className="caption-3 text-[#0A84FF]">Studio workflows</p>
-              <h2
-                id="workflows-heading"
-                className="heading-3 text-[#F5F5F7] mt-2"
-              >
-                Five specialized tools inside one local workspace
+            <div className="max-w-[680px]">
+              <h2 id="workflows-heading" className="heading-3 text-[#F5F5F7]">
+                Scan, tag, inspect and convert
               </h2>
-              <p className="mt-3 body-3 text-[#A1A1A6]">
-                Every capability below launches directly into its matching
-                studio view with dry run verification ready.
-              </p>
-            </motion.div>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6">
-              {CORE_CAPABILITIES.map((capability, idx) => {
-                const Icon = CAPABILITY_ICONS[idx] || Disc;
-                return (
-                  <motion.article
-                    key={capability.number}
-                    initial={{ opacity: 0, y: 32 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.15 }}
-                    transition={{
-                      duration: 0.7,
-                      delay: idx * 0.06,
-                      ease: BASE_EASE,
-                    }}
-                    className={`rounded-3xl bg-[#181818] border border-white/10 p-6 flex flex-col justify-between gap-6 transition-colors hover:bg-[#1F1F1F] ${
-                      capability.featured ? "md:col-span-6" : "md:col-span-4"
-                    }`}
-                  >
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="w-10 h-10 rounded-xl bg-[#272727] border border-white/10 flex items-center justify-center text-[#0A84FF]">
-                          <Icon size={20} weight="bold" />
-                        </span>
-                        <span className="caption-4 font-mono tabular-nums text-[#6E6E73]">
-                          {capability.number}
-                        </span>
-                      </div>
+              {CORE_CAPABILITIES.map((capability) => (
+                <article
+                  key={capability.title}
+                  className={`rounded-3xl bg-[#181818] border border-white/10 p-6 flex flex-col justify-between gap-6 ${
+                    capability.featured ? "md:col-span-6" : "md:col-span-4"
+                  }`}
+                >
+                  <div className="flex flex-col gap-3">
+                    <h3 className="heading-6 text-[#F5F5F7]">
+                      {capability.title}
+                    </h3>
 
-                      <h3 className="heading-6 text-[#F5F5F7]">
-                        {capability.title}
-                      </h3>
+                    <p className="body-6 text-[#A1A1A6]">
+                      {capability.summary}
+                    </p>
+                  </div>
 
-                      <p className="body-6 text-[#A1A1A6]">
-                        {capability.summary}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col gap-3">
-                      <div
-                        className="h-px w-full bg-white/10"
-                        aria-hidden="true"
-                      />
-                      <p className="caption-5 font-mono text-[#6E6E73]">
-                        {capability.specLine}
-                      </p>
-
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onLaunchStudio({
-                              tab: capability.targetTab,
-                              loadDemo: capability.loadDemo,
-                            })
-                          }
-                          className="inline-flex items-center gap-2 button-sm text-[#0A84FF] hover:text-[#409CFF] transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          <span>{capability.actionLabel}</span>
-                          <ArrowRight size={14} weight="bold" />
-                        </button>
-                      </div>
-                    </div>
-                  </motion.article>
-                );
-              })}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onLaunchStudio({
+                          tab: capability.targetTab,
+                          loadDemo: capability.loadDemo,
+                        })
+                      }
+                      className="self-start button-sm text-[#0A84FF] hover:text-[#409CFF] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <span>{capability.actionLabel}</span>
+                    </button>
+                </article>
+              ))}
             </div>
           </div>
         </section>
-
-        <TaglineRevealSection scrollContainerRef={scrollContainerRef} />
 
         <section
           className="py-16 sm:py-24"
           aria-labelledby="how-it-works-heading"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-10">
-            <motion.div
-              initial={{ opacity: 0, y: 32 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{ duration: 0.7, ease: BASE_EASE }}
-              className="max-w-[680px]"
-            >
-              <p className="caption-3 text-[#0A84FF]">How it works</p>
-              <h2
-                id="how-it-works-heading"
-                className="heading-3 text-[#F5F5F7] mt-2"
-              >
-                Three disciplined steps from raw folder to archival header
+            <div className="max-w-[680px]">
+              <h2 id="how-it-works-heading" className="heading-3 text-[#F5F5F7]">
+                How it works
               </h2>
-            </motion.div>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-              {HOW_IT_WORKS_STEPS.map((step, idx) => (
-                <motion.article
+              {HOW_IT_WORKS_STEPS.map((step) => (
+                <article
                   key={step.step}
-                  initial={{ opacity: 0, y: 32 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{
-                    duration: 0.7,
-                    delay: idx * 0.08,
-                    ease: BASE_EASE,
-                  }}
                   className="rounded-3xl bg-[#181818] border border-white/10 p-6 flex flex-col gap-4"
                 >
                   <span className="caption-3 font-mono tabular-nums text-[#0A84FF] rounded-lg bg-[#0A84FF]/15 border border-[#0A84FF]/30 px-2 py-1 self-start">
@@ -604,7 +487,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <h3 className="heading-6 text-[#F5F5F7]">{step.title}</h3>
                   <p className="body-5 text-[#F5F5F7]">{step.summary}</p>
                   <p className="body-6 text-[#A1A1A6]">{step.detail}</p>
-                </motion.article>
+                </article>
               ))}
             </div>
           </div>
@@ -617,34 +500,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           aria-labelledby="engineering-proof-heading"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-10">
-            <motion.div
-              initial={{ opacity: 0, y: 32 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{ duration: 0.7, ease: BASE_EASE }}
-              className="max-w-[680px]"
-            >
-              <p className="caption-3 text-[#0A84FF]">Engineering proof</p>
-              <h2
-                id="engineering-proof-heading"
-                className="heading-3 text-[#F5F5F7] mt-2"
-              >
-                Verifiable guarantees built into the tagging engine
+            <div className="max-w-[680px]">
+              <h2 id="engineering-proof-heading" className="heading-3 text-[#F5F5F7]">
+                How it treats your files
               </h2>
-            </motion.div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-              {ENGINEERING_PROOF.map((proof, idx) => (
-                <motion.article
+              {ENGINEERING_PROOF.map((proof) => (
+                <article
                   key={proof.label}
-                  initial={{ opacity: 0, y: 32 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{
-                    duration: 0.7,
-                    delay: idx * 0.06,
-                    ease: BASE_EASE,
-                  }}
                   className="rounded-2xl bg-[#181818] border border-white/10 p-6 flex flex-col gap-2"
                 >
                   <span className="caption-4 text-[#A1A1A6]">{proof.label}</span>
@@ -652,7 +517,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {proof.value}
                   </div>
                   <p className="body-6 text-[#A1A1A6] mt-1">{proof.detail}</p>
-                </motion.article>
+                </article>
               ))}
             </div>
           </div>

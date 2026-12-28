@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, Window};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
@@ -343,20 +343,6 @@ async fn save_settings(app: AppHandle, settings: Value) -> Result<Value, String>
 }
 
 #[tauri::command]
-fn minimize_window(window: Window) -> Result<(), String> {
-    window.minimize().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn maximize_window(window: Window) -> Result<(), String> {
-    if window.is_maximized().map_err(|e| e.to_string())? {
-        window.unmaximize().map_err(|e| e.to_string())
-    } else {
-        window.maximize().map_err(|e| e.to_string())
-    }
-}
-
-#[tauri::command]
 async fn pick_audio_files(app: AppHandle) -> Result<Vec<String>, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -384,15 +370,11 @@ async fn pick_library_folder(app: AppHandle) -> Result<Option<String>, String> {
     Ok(selected.map(|p| p.to_string()))
 }
 
-#[tauri::command]
-fn close_window(window: Window) -> Result<(), String> {
-    window.close().map_err(|e| e.to_string())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let window = app.get_webview_window("main").unwrap();
 
@@ -414,9 +396,6 @@ pub fn run() {
             run_convert,
             get_settings,
             save_settings,
-            minimize_window,
-            maximize_window,
-            close_window,
             pick_audio_files,
             pick_library_folder,
         ])

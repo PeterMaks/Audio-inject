@@ -1,15 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowRight,
-  ArrowUp,
   CaretDown,
-  FileText,
-  LockSimple,
-  ShieldCheck,
   X,
 } from "@phosphor-icons/react";
 import { FAQ_ITEMS } from "../data/landingData";
+import { REPO_URL } from "../lib/repo";
 import { ActiveTab } from "./Sidebar";
 
 interface LandingFaqAndFooterProps {
@@ -22,10 +18,9 @@ interface LandingFaqAndFooterProps {
 
 type LegalModalView = "privacy" | "terms" | null;
 
-const SPRING_INTERACTION = {
-  type: "spring" as const,
-  duration: 0.4,
-  bounce: 0,
+const INTERACTION = {
+  duration: 0.2,
+  ease: [0.23, 1, 0.32, 1] as [number, number, number, number],
 };
 
 const BASE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -67,22 +62,11 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
         aria-labelledby="faq-heading"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <motion.div
-            initial={{ opacity: 0, y: 32 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.7, ease: BASE_EASE }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start"
-          >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             <div className="lg:col-span-5 flex flex-col gap-3">
-              <p className="caption-3 text-[#0A84FF]">Frequently asked</p>
               <h2 id="faq-heading" className="heading-3 text-[#F5F5F7]">
-                Questions about metadata safety and local workflows
+                Questions
               </h2>
-              <p className="body-3 text-[#A1A1A6]">
-                Direct technical answers on stream preservation, provider
-                credentials, and file system writes.
-              </p>
             </div>
 
             <div className="lg:col-span-7 flex flex-col gap-3">
@@ -109,7 +93,7 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                       </span>
                       <motion.span
                         animate={{ rotate: isOpen ? 180 : 0 }}
-                        transition={SPRING_INTERACTION}
+                        transition={INTERACTION}
                         className="shrink-0 text-[#A1A1A6]"
                         aria-hidden="true"
                       >
@@ -126,7 +110,7 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                           initial={{ opacity: 0, y: -8 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -8 }}
-                          transition={SPRING_INTERACTION}
+                          transition={INTERACTION}
                           className="px-4 pb-4 sm:px-6 sm:pb-6"
                         >
                           <p className="body-6 text-[#A1A1A6]">{item.answer}</p>
@@ -137,7 +121,7 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 );
               })}
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
@@ -146,26 +130,13 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
         aria-labelledby="final-cta-heading"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <motion.div
-            initial={{ opacity: 0, y: 32 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.7, ease: BASE_EASE }}
-            className="rounded-3xl bg-[#181818] border border-white/10 p-6 sm:p-12 flex flex-col gap-6"
-          >
-            <div className="flex items-center gap-2 caption-3 text-[#30D158]">
-              <ShieldCheck size={16} weight="bold" className="shrink-0" />
-              <span>Zero write dry run enabled by default</span>
-            </div>
-
+          <div className="rounded-3xl bg-[#181818] border border-white/10 p-6 sm:p-12 flex flex-col gap-6">
             <div className="max-w-[680px] flex flex-col gap-3">
               <h2 id="final-cta-heading" className="heading-2 text-[#F5F5F7]">
-                Inspect every tag diff before writing a single byte
+                Check your library&apos;s tags
               </h2>
               <p className="body-3 text-[#A1A1A6]">
-                Launch the studio locally to audit FLAC, MP3, WAV, and AIFF
-                folders with full read only previews, or test the complete
-                waterfall immediately with built in sample tracks.
+                Scan a folder to see which tracks are missing tags or cover art.
               </p>
             </div>
 
@@ -176,7 +147,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 className="apple-btn-primary rounded-xl button-md gap-2 whitespace-nowrap shrink-0 self-start"
               >
                 <span>{primaryCtaLabel}</span>
-                <ArrowRight size={16} weight="bold" />
               </button>
 
               <button
@@ -184,23 +154,17 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 onClick={() => onLaunchStudio({ tab: "scan", loadDemo: true })}
                 className="inline-flex items-center gap-2 caption-1 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
               >
-                <span>Explore with sample tracks</span>
-                <ArrowRight size={14} weight="bold" className="text-[#0A84FF]" />
+                <span>Open sample tracks</span>
               </button>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
       <footer className="py-12 border-t border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-8">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex flex-col gap-1">
               <span className="title-3 text-[#F5F5F7]">FLAC Meta Injector</span>
-              <span className="caption-2 text-[#6E6E73]">
-                Vorbis comments, ID3v2.4 frames, and lossless FFmpeg studio
-              </span>
-            </div>
 
             <nav
               aria-label="Footer navigation"
@@ -222,6 +186,14 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                   {link.label}
                 </button>
               ))}
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="caption-1 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors whitespace-nowrap"
+              >
+                GitHub
+              </a>
             </nav>
           </div>
 
@@ -232,7 +204,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 onClick={() => setActiveModal("privacy")}
                 className="inline-flex items-center gap-2 caption-2 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors cursor-pointer"
               >
-                <LockSimple size={14} />
                 <span>Privacy</span>
               </button>
 
@@ -241,7 +212,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 onClick={() => setActiveModal("terms")}
                 className="inline-flex items-center gap-2 caption-2 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors cursor-pointer"
               >
-                <FileText size={14} />
                 <span>Terms</span>
               </button>
             </div>
@@ -252,7 +222,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 onClick={onScrollToTop}
                 className="inline-flex items-center gap-2 caption-2 text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors cursor-pointer"
               >
-                <ArrowUp size={14} />
                 <span>Back to top</span>
               </button>
 
@@ -262,7 +231,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 className="inline-flex items-center gap-1 caption-1 text-[#0A84FF] hover:text-[#409CFF] transition-colors cursor-pointer"
               >
                 <span>Open studio</span>
-                <ArrowRight size={14} weight="bold" />
               </button>
             </div>
           </div>
@@ -286,7 +254,7 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
               initial={{ opacity: 0, scale: 0.96, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 16 }}
-              transition={SPRING_INTERACTION}
+              transition={INTERACTION}
               onClick={(event) => event.stopPropagation()}
               className="apple-sheet rounded-3xl max-w-lg w-full p-6 flex flex-col gap-6"
             >
@@ -294,9 +262,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                 <div className="flex flex-col gap-1">
                   {activeModal === "privacy" && (
                     <>
-                      <span className="caption-3 text-[#0A84FF]">
-                        Local first architecture
-                      </span>
                       <h3
                         id="modal-sheet-title"
                         className="heading-5 text-[#F5F5F7]"
@@ -307,9 +272,6 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
                   )}
                   {activeModal === "terms" && (
                     <>
-                      <span className="caption-3 text-[#0A84FF]">
-                        Open source software
-                      </span>
                       <h3
                         id="modal-sheet-title"
                         className="heading-5 text-[#F5F5F7]"
@@ -353,13 +315,21 @@ export const LandingFaqAndFooter: React.FC<LandingFaqAndFooterProps> = ({
               {activeModal === "terms" && (
                 <div className="flex flex-col gap-3 body-6 text-[#A1A1A6]">
                   <p>
-                    FLAC Meta Injector is released under the MIT license with
-                    full source visibility and zero user account requirements.
+                    FLAC Meta Injector is released under the MIT license. The source
+                    code is on{" "}
+                    <a
+                      href={REPO_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[#0A84FF] hover:text-[#409CFF] transition-colors"
+                    >
+                      GitHub
+                    </a>
+                    .
                   </p>
                   <p>
-                    Always verify proposed metadata changes in dry run mode
-                    before committing live writes to archival audio folders, and
-                    keep regular backups of irreplaceable studio masters.
+                    Try a dry run first, and keep a backup of files you cannot
+                    replace.
                   </p>
                   <p>
                     External metadata catalogs remain subject to their

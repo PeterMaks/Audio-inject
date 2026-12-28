@@ -134,8 +134,8 @@ To develop or build the native desktop application:
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/PeterMaks/flac-meta-injector.git
-   cd flac-meta-injector
+   git clone https://github.com/PeterMaks/Audio-inject.git
+   cd Audio-inject
    ```
 
 2. Create and activate a virtual environment:

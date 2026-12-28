@@ -2,12 +2,9 @@ import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Folder,
-  FolderOpen,
   FileAudio,
   ArrowUp,
   X,
-  Check,
-  Sparkle,
   WarningCircle,
 } from "@phosphor-icons/react";
 import {
@@ -47,7 +44,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to browse workspace directory."
+          : "Could not open this folder."
       );
     } finally {
       setLoading(false);
@@ -112,10 +109,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
           >
             <div className="flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <span className="caption-3 uppercase text-[#0A84FF]">
-                  Workspace browser
-                </span>
-                <h2 className="title-2 text-[#F5F5F7] mt-0.5 truncate">
+                <h2 className="title-2 text-[#F5F5F7] truncate">
                   {title}
                 </h2>
               </div>
@@ -132,11 +126,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
             <div className="h-px bg-white/[0.08] shrink-0" />
 
             {presets.length > 0 && (
-              <div className="space-y-2 shrink-0">
-                <div className="caption-4 uppercase text-[#A1A1A6]">
-                  Quick library presets
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 shrink-0">
                   {presets.map((preset) => (
                     <button
                       key={preset.path}
@@ -144,22 +134,14 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                       onClick={() => onSelect(preset.path)}
                       className="text-left p-3 rounded-xl bg-[#181818] border border-white/10 hover:bg-[#272727] hover:border-white/20 transition-colors cursor-pointer space-y-1"
                     >
-                      <div className="flex items-center gap-2">
-                        <Sparkle
-                          size={14}
-                          weight="fill"
-                          className="text-[#0A84FF] shrink-0"
-                        />
-                        <span className="caption-3 text-[#F5F5F7] truncate">
-                          {preset.label}
-                        </span>
+                      <div className="caption-3 text-[#F5F5F7] truncate">
+                        {preset.label}
                       </div>
                       <p className="caption-5 text-[#A1A1A6] line-clamp-2">
                         {preset.description}
                       </p>
                     </button>
                   ))}
-                </div>
               </div>
             )}
 
@@ -215,12 +197,11 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                 browseData.directories.length === 0 &&
                 browseData.files.length === 0 ? (
                 <div className="p-8 flex flex-col items-center justify-center text-center gap-2">
-                  <FolderOpen size={24} className="text-[#6E6E73]" />
                   <div className="body-5 text-[#A1A1A6]">
-                    No subfolders or audio files in this directory
+                    No subfolders or audio files here
                   </div>
                   <div className="caption-5 text-[#6E6E73]">
-                    Move up a level or select a quick library preset above.
+                    Go up a level to pick another folder.
                   </div>
                 </div>
               ) : (
@@ -231,7 +212,7 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => loadDirectory(dir)}
-                        className="w-full flex items-center justify-between gap-3 px-3 py-2 hover:bg-[#272727] text-left transition-colors cursor-pointer"
+                        className="w-full flex items-center gap-3 px-3 py-2 hover:bg-[#272727] text-left transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <Folder
@@ -243,9 +224,6 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                             {getBaseName(dir)}
                           </span>
                         </div>
-                        <span className="caption-5 text-[#A1A1A6] uppercase shrink-0">
-                          Open
-                        </span>
                       </button>
                     </React.Fragment>
                   ))}
@@ -277,13 +255,10 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
             <div className="h-px bg-white/[0.08] shrink-0" />
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 caption-4 text-[#A1A1A6]">
-                <FolderOpen size={16} className="text-[#0A84FF] shrink-0" />
-                <span className="tabular-nums">
+              <span className="caption-4 text-[#A1A1A6] tabular-nums">
                   {audioFileCount} audio{" "}
                   {audioFileCount === 1 ? "file" : "files"} here
-                </span>
-              </div>
+              </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -298,9 +273,8 @@ export const FolderPickerModal: React.FC<FolderPickerModalProps> = ({
                   onClick={() =>
                     browseData?.current && onSelect(browseData.current)
                   }
-                  className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2"
+                  className="apple-btn-primary rounded-xl button-sm px-4 py-2"
                 >
-                  <Check size={16} weight="bold" />
                   <span>{confirmLabel}</span>
                 </button>
               </div>

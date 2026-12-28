@@ -2,12 +2,9 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowCounterClockwise,
-  ArrowRight,
-  CaretRight,
   Check,
   Pause,
   Play,
-  Waveform,
 } from "@phosphor-icons/react";
 import {
   SAMPLE_SCENARIOS,
@@ -20,10 +17,9 @@ interface LandingWaterfallPreviewProps {
   onOpenStudio: (options?: { tab?: ActiveTab; loadDemo?: boolean }) => void;
 }
 
-const SPRING_TAB = {
-  type: "spring" as const,
-  duration: 0.4,
-  bounce: 0,
+const TAB_TRANSITION = {
+  duration: 0.2,
+  ease: [0.23, 1, 0.32, 1] as [number, number, number, number],
 };
 
 const BASE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -44,11 +40,11 @@ const SleeveArtworkGraphic: React.FC<{
       key={`${scenario.id}-${upgraded ? "master" : "placeholder"}`}
       initial={{ opacity: 0.72, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.5, ease: BASE_EASE }}
+      transition={{ duration: 0.2, ease: BASE_EASE }}
       className="relative w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg border border-white/10 bg-[#000000] overflow-hidden"
       aria-label={
         upgraded
-          ? `3000 by 3000 pixel master cover artwork for ${scenario.resolvedTags.album}`
+          ? `3000 by 3000 pixel cover for ${scenario.resolvedTags.album}`
           : `Unresolved cover artwork placeholder for ${scenario.filename}`
       }
     >
@@ -245,22 +241,10 @@ export const LandingWaterfallPreview: React.FC<
     <div
       id="pipeline"
       className="rounded-3xl bg-[#181818] border border-white/10 p-4 sm:p-6 flex flex-col gap-4 scroll-mt-24"
-      aria-label="Interactive waterfall metadata pipeline preview"
+      aria-label="Example lookup"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
-            <span className="w-3 h-3 rounded-full traffic-light-close" />
-            <span className="w-3 h-3 rounded-full traffic-light-minimize" />
-            <span className="w-3 h-3 rounded-full traffic-light-maximize" />
-          </div>
-          <div className="flex items-center gap-2 min-w-0">
-            <Waveform size={16} className="text-[#0A84FF] shrink-0" />
-            <span className="caption-3 text-[#A1A1A6] truncate">
-              Waterfall pipeline preview
-            </span>
-          </div>
-        </div>
+        <h2 className="title-3 text-[#F5F5F7]">Example lookup</h2>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
@@ -276,16 +260,15 @@ export const LandingWaterfallPreview: React.FC<
             ) : (
               <Play size={14} weight="fill" className="text-[#0A84FF]" />
             )}
-            <span>{autoPlay ? "Pause" : "Walkthrough"}</span>
+            <span>{autoPlay ? "Pause" : "Play"}</span>
           </button>
 
           <button
             type="button"
             onClick={handleNextStage}
-            className="apple-btn-secondary h-8 rounded-lg button-xsm gap-1 whitespace-nowrap shrink-0"
+            className="apple-btn-secondary h-8 rounded-lg button-xsm whitespace-nowrap shrink-0"
           >
-            <span>Next stage</span>
-            <CaretRight size={14} weight="bold" className="text-[#0A84FF]" />
+            <span>Next step</span>
           </button>
 
           <button
@@ -322,7 +305,7 @@ export const LandingWaterfallPreview: React.FC<
               {isSelected && (
                 <motion.span
                   layoutId="waterfall-archetype-pill"
-                  transition={SPRING_TAB}
+                  transition={TAB_TRANSITION}
                   className="absolute inset-0 rounded-lg bg-[#272727] border border-white/15"
                   aria-hidden="true"
                 />
@@ -369,10 +352,10 @@ export const LandingWaterfallPreview: React.FC<
                 }`}
               >
                 {writeReady
-                  ? "Write ready"
+                  ? "Ready to write"
                   : passesThreshold
-                    ? "Threshold met"
-                    : "Gathering proof"}
+                    ? "Above threshold"
+                    : "Below threshold"}
               </span>
             </div>
           </div>
@@ -392,7 +375,7 @@ export const LandingWaterfallPreview: React.FC<
             }`}
             initial={false}
             animate={{ scaleX: confidence / 100 }}
-            transition={{ duration: 0.5, ease: BASE_EASE }}
+            transition={{ duration: 0.2, ease: BASE_EASE }}
           />
         </div>
       </div>
@@ -400,9 +383,9 @@ export const LandingWaterfallPreview: React.FC<
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
         <div className="md:col-span-6 flex flex-col gap-2">
           <div className="flex items-center justify-between px-1">
-            <span className="caption-3 text-[#A1A1A6]">Resolution stages</span>
+            <span className="caption-3 text-[#A1A1A6]">Steps</span>
             <span className="caption-4 font-mono tabular-nums text-[#6E6E73]">
-              Stage {activeStageIndex + 1} / {scenario.stages.length}
+              {activeStageIndex + 1} of {scenario.stages.length}
             </span>
           </div>
 
@@ -470,10 +453,7 @@ export const LandingWaterfallPreview: React.FC<
         <div className="md:col-span-6 rounded-2xl bg-[#1F1F1F] border border-white/10 p-4 flex flex-col justify-between gap-4">
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="caption-3 text-[#A1A1A6]">Resolved metadata</span>
-              <span className="caption-4 font-mono text-[#0A84FF] truncate">
-                {activeStage.provider}
-              </span>
+              <span className="caption-3 text-[#A1A1A6]">Tags</span>
             </div>
 
             <dl className="flex flex-col gap-2">
@@ -499,16 +479,10 @@ export const LandingWaterfallPreview: React.FC<
 
             <div className="rounded-lg bg-[#000000] border border-white/8 p-3 flex flex-col gap-2">
               <p className="body-6 text-[#F5F5F7]">{activeStage.detail}</p>
-              <p className="caption-5 text-[#A1A1A6]">
-                {scenario.compoundRuleNote}
-              </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <span className="caption-4 text-[#A1A1A6]">
-              Inspect in live studio
-            </span>
             <button
               type="button"
               onClick={() =>
@@ -520,7 +494,6 @@ export const LandingWaterfallPreview: React.FC<
               className="inline-flex items-center gap-1 button-xsm text-[#0A84FF] hover:text-[#409CFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>Open sample track</span>
-              <ArrowRight size={14} weight="bold" />
             </button>
           </div>
         </div>

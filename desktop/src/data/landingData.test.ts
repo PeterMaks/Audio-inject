@@ -8,7 +8,6 @@ import {
   HOW_IT_WORKS_STEPS,
   PROBLEM_SOLUTIONS,
   SAMPLE_SCENARIOS,
-  TAGLINE_REVEAL_LINES,
   computeCumulativeConfidence,
   filterFormatRows,
   getSafetyWritePlan,
@@ -40,14 +39,14 @@ test("filterFormatRows filters container specs by category", () => {
   );
 });
 
-test("getSafetyWritePlan returns zero-write dry-run and stream-copy live plans", () => {
+test("getSafetyWritePlan returns zero-write dry-run and tag-only live plans", () => {
   const dryRun = getSafetyWritePlan("dry-run");
   assert.match(dryRun.diskImpact, /0 bytes modified/i);
   assert.match(dryRun.commandPreview, /--dry-run/);
 
   const liveWrite = getSafetyWritePlan("live-write");
-  assert.match(liveWrite.audioStreamPolicy, /-c:a copy/);
-  assert.match(liveWrite.commandPreview, /-c:a copy/);
+  assert.match(liveWrite.audioStreamPolicy, /audio unchanged/);
+  assert.doesNotMatch(liveWrite.commandPreview, /--dry-run/);
 });
 
 test("shouldAutostartStudio honors autostart query parameter and studio hash", () => {
@@ -67,7 +66,6 @@ test("all five core platform capabilities are represented with valid studio tabs
 });
 
 test("landing page conversion sections have complete structured data", () => {
-  assert.ok(TAGLINE_REVEAL_LINES.length >= 2);
   assert.equal(PROBLEM_SOLUTIONS.length, 4);
   assert.equal(HOW_IT_WORKS_STEPS.length, 3);
   assert.equal(ENGINEERING_PROOF.length, 4);

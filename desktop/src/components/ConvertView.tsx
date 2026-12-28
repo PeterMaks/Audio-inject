@@ -11,7 +11,7 @@ import {
   ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { ConvertItemResult, ProgressEvent, ScanItem } from "../types/injector";
-import { pickLibraryFolder } from "../lib/tauriClient";
+import { getUploadDownloadUrl, pickLibraryFolder } from "../lib/tauriClient";
 
 interface ConvertViewProps {
   items: ScanItem[];
@@ -283,6 +283,8 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
             {lastResults.map((res, i) => {
               const isConverted = res.status === "converted";
               const isDryRun = res.status === "dry_run";
+              const downloadUrl =
+                isConverted && res.destination ? getUploadDownloadUrl(res.destination) : null;
 
               return (
                 <div
@@ -318,8 +320,20 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
                           {res.error}
                         </div>
                       )}
+                      {res.warning && (
+                        <div className="caption-5 text-[#FF9F0A] mt-0.5">{res.warning}</div>
+                      )}
                     </div>
                   </div>
+                  {downloadUrl && (
+                    <a
+                      href={downloadUrl}
+                      download
+                      className="apple-btn-secondary rounded-lg button-xsm shrink-0"
+                    >
+                      Download copy
+                    </a>
+                  )}
                   <span
                     className={`px-3 py-1 rounded-full caption-4 capitalize shrink-0 ${
                       isConverted

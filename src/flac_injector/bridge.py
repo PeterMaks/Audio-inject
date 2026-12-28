@@ -5,6 +5,7 @@ import base64
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import warnings
@@ -15,8 +16,14 @@ from mutagen.flac import FLAC
 from mutagen.mp3 import MP3
 
 from flac_injector.artwork import ArtworkCache
-from flac_injector.config import get_settings
-from flac_injector.converter import convert_to_flac, find_ffmpeg_binary
+from flac_injector.config import get_env_file_path, get_settings
+from flac_injector.converter import (
+    DestinationExistsError,
+    convert_to_flac,
+    find_ffmpeg_binary,
+    lossless_conversion_warning,
+    plan_flac_destinations,
+)
 from flac_injector.fingerprint import generate_fingerprint, parse_filename_metadata
 from flac_injector.merger import aggregate_candidates
 from flac_injector.models import ScanResult, TrackMetadata
@@ -416,6 +423,9 @@ async def run_inject_command(
                             percent=file_percent,
                             message=f"Converting WAV to FLAC: {file_path.name}...",
                         )
+                        precision_warning = lossless_conversion_warning(file_path)
+                        if precision_warning:
+                            emit_event({"type": "warning", "message": precision_warning})
                         file_path = convert_to_flac(file_path)
                         scan_res = inspect_audio(file_path)
 
@@ -508,6 +518,8 @@ async def run_inject_command(
                     )
                     try:
                         sl_candidates = await songlink_provider.lookup_by_url(direct_url)
+                        for cand in sl_candidates:
+                            cand.matched_by = "link"
                         all_candidates.extend(sl_candidates)
                     except Exception as e:
                         emit_event(
@@ -562,6 +574,8 @@ async def run_inject_command(
                         results = await asyncio.gather(*tasks, return_exceptions=True)
                         for r in results:
                             if isinstance(r, list):
+                                for cand in r:
+                                    cand.matched_by = "isrc"
                                 all_candidates.extend(r)
                 elif hints.get("title"):
                     emit_progress(
@@ -700,6 +714,15 @@ async def run_inject_command(
                         percent=((idx + 1) / total_files) * 100.0,
                         message=f"Successfully injected: {best.artist} - {best.title}",
                     )
+            except DestinationExistsError as e:
+                skipped_count += 1
+                items_result.append({"file": str(file_path), "status": "skipped", "reason": str(e)})
+                emit_progress(
+                    stage="skip",
+                    file=str(file_path),
+                    percent=((idx + 1) / total_files) * 100.0,
+                    message=f"Skipping {file_path.name}: a FLAC version already exists",
+                )
             except Exception as e:
                 failed_count += 1
                 items_result.append(
@@ -923,6 +946,9 @@ async def run_match_spotify_command(
                             ),
                         }
                     )
+            except DestinationExistsError as e:
+                skipped_count += 1
+                items_result.append({"file": str(file_path), "status": "skipped", "reason": str(e)})
             except Exception as e:
                 failed_count += 1
                 items_result.append(
@@ -1011,15 +1037,12 @@ async def run_convert_command(
     converted_count = 0
     failed_count = 0
     items_result: list[dict[str, Any]] = []
+    destinations = plan_flac_destinations(unique_sources, out_dir_path)
 
     try:
         for idx, src_file in enumerate(unique_sources):
             file_percent = (idx / total_files) * 100.0
-            dest = (
-                (out_dir_path / f"{src_file.stem}.flac")
-                if out_dir_path
-                else src_file.with_suffix(".flac")
-            )
+            dest = destinations[src_file]
 
             emit_progress(
                 stage="convert",
@@ -1040,6 +1063,7 @@ async def run_convert_command(
                 continue
 
             try:
+                precision_warning = lossless_conversion_warning(src_file)
                 converted_path = convert_to_flac(
                     src_file,
                     output_path=dest,
@@ -1052,6 +1076,9 @@ async def run_convert_command(
                     "destination": str(converted_path),
                     "status": "converted",
                 }
+                if precision_warning:
+                    item_entry["warning"] = precision_warning
+                    emit_event({"type": "warning", "message": precision_warning})
 
                 if inject_tags and providers:
                     emit_progress(
@@ -1098,18 +1125,6 @@ async def run_convert_command(
     }
 
 
-def get_env_file_path() -> Path:
-    cwd_env = Path(".env")
-    if cwd_env.is_file():
-        return cwd_env
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent / ".env"
-    repo_env = Path(__file__).resolve().parents[2] / ".env"
-    if repo_env.is_file():
-        return repo_env
-    return cwd_env
-
-
 def get_env_settings() -> dict[str, Any]:
     env_path = get_env_file_path()
     raw_lines: dict[str, str] = {}
@@ -1134,19 +1149,25 @@ def get_env_settings() -> dict[str, Any]:
         "MUSICBRAINZ_USER_AGENT": raw_lines.get(
             "MUSICBRAINZ_USER_AGENT", settings.musicbrainz_user_agent
         ),
-        "RATE_LIMIT_DELAY": float(raw_lines.get("RATE_LIMIT_DELAY", settings.rate_limit_delay)),
+        "RATE_LIMIT_DELAY": float(raw_lines.get("RATE_LIMIT_DELAY") or settings.rate_limit_delay),
         "COVER_ART_MIN_RESOLUTION": int(
-            raw_lines.get("COVER_ART_MIN_RESOLUTION", settings.cover_art_min_resolution)
+            raw_lines.get("COVER_ART_MIN_RESOLUTION") or settings.cover_art_min_resolution
         ),
         "CONFIDENCE_THRESHOLD": float(
-            raw_lines.get("CONFIDENCE_THRESHOLD", settings.confidence_threshold)
+            raw_lines.get("CONFIDENCE_THRESHOLD") or settings.confidence_threshold
         ),
-        "REQUEST_TIMEOUT": float(raw_lines.get("REQUEST_TIMEOUT", settings.request_timeout)),
+        "REQUEST_TIMEOUT": float(raw_lines.get("REQUEST_TIMEOUT") or settings.request_timeout),
         "FPCALC_PATH": raw_lines.get("FPCALC_PATH", settings.fpcalc_path),
     }
 
 
 def save_env_settings(updates: dict[str, Any]) -> dict[str, Any]:
+    # A line break inside a value would add a separate setting to the file.
+    updates = {
+        str(k): re.sub(r"[\r\n]+", " ", str(v)).strip()
+        for k, v in updates.items()
+        if v is not None and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(k))
+    }
     env_path = get_env_file_path()
     lines: list[str] = []
     if env_path.is_file():

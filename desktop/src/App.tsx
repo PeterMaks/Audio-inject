@@ -31,6 +31,7 @@ import {
   ScanItem,
 } from "./types/injector";
 import {
+  isTauriEnvironment,
   onInjectorProgress,
   pickAudioFiles,
   pickLibraryFolder,
@@ -47,6 +48,9 @@ interface AppleToast {
   title: string;
   message: string;
 }
+
+// The sample files ship with the repository, not with the desktop installer.
+const HAS_DEMO_LIBRARY = !isTauriEnvironment();
 
 type ViewMode = "landing" | "studio" | "notFound";
 
@@ -270,7 +274,7 @@ export const App: React.FC = () => {
       const nextTab = options?.tab ?? "scan";
       setViewMode("studio");
       setActiveTab(nextTab);
-      if (options?.loadDemo && scannedItems.length === 0) {
+      if (options?.loadDemo && HAS_DEMO_LIBRARY && scannedItems.length === 0) {
         void handlePathsSelected(["demo-library"], false, nextTab);
       }
     },
@@ -748,8 +752,10 @@ export const App: React.FC = () => {
                   <DropZone
                     onPathsSelected={handlePathsSelected}
                     isScanning={isScanning}
-                    onLoadDemo={() =>
-                      handlePathsSelected(["demo-library"], false, "scan")
+                    onLoadDemo={
+                      HAS_DEMO_LIBRARY
+                        ? () => handlePathsSelected(["demo-library"], false, "scan")
+                        : undefined
                     }
                   />
                 </div>
@@ -774,8 +780,10 @@ export const App: React.FC = () => {
                         <DropZone
                           onPathsSelected={handlePathsSelected}
                           isScanning={isScanning}
-                          onLoadDemo={() =>
-                            handlePathsSelected(["demo-library"], false, "scan")
+                          onLoadDemo={
+                            HAS_DEMO_LIBRARY
+                              ? () => handlePathsSelected(["demo-library"], false, "scan")
+                              : undefined
                           }
                         />
                       </div>

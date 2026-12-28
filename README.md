@@ -178,6 +178,7 @@ cp .env.example .env
 | `CONFIDENCE_THRESHOLD` | `0.70` | Minimum confidence score (0.0 to 1.0) required to inject tags. |
 | `FFMPEG_PATH` | `ffmpeg` | Path or command name for the `ffmpeg` executable. |
 | `FPCALC_PATH` | `fpcalc` | Path or command name for the `fpcalc` executable. |
+| `MUSIC_FOLDERS` | None | Web server only. Folders outside this repository that the browser UI may open, separated by semicolons. Restart the server after a change. |
 
 Apple iTunes, Deezer, and Songlink work without API keys. If Spotify, Discogs, or AcoustID keys are missing, the tool uses public endpoints and filename heuristics. Both `ffmpeg` and `fpcalc` default to binaries found on the system `PATH`.
 
@@ -568,6 +569,19 @@ During local development, the Tauri core runs the Python bridge using the Python
 - WAV to FLAC converter. Compression level slider from 0 to 12 with automatic post-conversion tagging.
 - In-app settings editor. Configure API keys, timeouts, and rate limits.
 
+### Running the web UI
+
+```bash
+npm install
+npm run dev     # development
+npm run build   # production, then:
+npm start
+```
+
+Open `http://127.0.0.1:3000`. Files dropped into the browser are uploaded as copies, so download the tagged copies when you are done. To edit files in place, add your music folder to `MUSIC_FOLDERS` in `.env` and select it in the UI.
+
+The server accepts connections from this computer only. It has no login, so open it to a network only if you trust everyone on it. To do that, set two environment variables before you start it: `SERVER_HOST=0.0.0.0` and `ALLOWED_HOSTS` with the host names or IP addresses you will use in the browser, separated by commas.
+
 ### Running and building the desktop app
 
 ```bash
@@ -606,6 +620,9 @@ pytest tests/test_server.py -v
 
 # Run linter
 ruff check src tests
+
+# Run the web server tests
+npm test
 
 # Verify desktop frontend and Rust core
 cd desktop

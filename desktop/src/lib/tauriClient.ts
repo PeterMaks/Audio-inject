@@ -1,3 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   ConvertResponse,
   EnvSettings,
@@ -25,7 +28,9 @@ export interface LibraryPreset {
   path: string;
 }
 
-export const isTauriEnvironment = (): boolean => false;
+/** True in the packaged desktop app, false when the page is served by the Node server. */
+export const isTauriEnvironment = (): boolean =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 let socket: WebSocket | null = null;
 let socketPromise: Promise<WebSocket> | null = null;
@@ -105,6 +110,14 @@ async function executeCommand<T>(
   action: string,
   params: Record<string, any> = {}
 ): Promise<T> {
+  if (isTauriEnvironment()) {
+    try {
+      return await invoke<T>(action, params);
+    } catch (err) {
+      // Tauri commands reject with a plain string.
+      throw err instanceof Error ? err : new Error(String(err));
+    }
+  }
   const ws = await getWebSocket();
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return await new Promise<T>((resolve, reject) => {
@@ -117,10 +130,12 @@ export const checkSystemHealth = async (): Promise<HealthStatus> => {
   try {
     return await executeCommand<HealthStatus>("check_system_health");
   } catch {
-    try {
-      const res = await fetch("/api/health");
-      if (res.ok) return (await res.json()) as HealthStatus;
-    } catch {
+    if (!isTauriEnvironment()) {
+      try {
+        const res = await fetch("/api/health");
+        if (res.ok) return (await res.json()) as HealthStatus;
+      } catch {
+      }
     }
     return {
       python_version: "Offline",
@@ -252,13 +267,44 @@ export const uploadAudioFiles = async (files: FileList | File[]): Promise<string
   return data.paths || [];
 };
 
-export const minimizeWindow = async (): Promise<void> => {};
-export const maximizeWindow = async (): Promise<void> => {};
-export const closeWindow = async (): Promise<void> => {};
+const UPLOADED_COPY_RE = /[\\/]uploads[\\/]upload-[0-9a-f-]{36}[\\/]/;
+
+/** Link for getting an uploaded copy back, or null if the path is a file in a real folder. */
+export const getUploadDownloadUrl = (filePath: string): string | null =>
+  !isTauriEnvironment() && UPLOADED_COPY_RE.test(filePath)
+    ? `/api/download?path=${encodeURIComponent(filePath)}`
+    : null;
+
+const runWindowCommand = async (command: string): Promise<void> => {
+  if (isTauriEnvironment()) await invoke(command);
+};
+
+export const minimizeWindow = () => runWindowCommand("minimize_window");
+export const maximizeWindow = () => runWindowCommand("maximize_window");
+export const closeWindow = () => runWindowCommand("close_window");
+
+/** The desktop webview handles file drops itself, so the page gets paths instead of File objects. */
+export const onNativeFileDrop = async (handlers: {
+  onHover: (isOver: boolean) => void;
+  onDrop: (paths: string[]) => void;
+}): Promise<UnlistenFn> => {
+  if (!isTauriEnvironment()) return () => {};
+  return await getCurrentWebview().onDragDropEvent(({ payload }) => {
+    if (payload.type === "drop") {
+      handlers.onHover(false);
+      if (payload.paths.length > 0) handlers.onDrop(payload.paths);
+    } else {
+      handlers.onHover(payload.type !== "leave");
+    }
+  });
+};
 
 export const onInjectorProgress = async (
   callback: (event: ProgressEvent) => void
 ): Promise<UnlistenFn> => {
+  if (isTauriEnvironment()) {
+    return await listen<ProgressEvent>("injector-progress", (event) => callback(event.payload));
+  }
   progressListeners.add(callback);
   getWebSocket().catch(() => {});
   return () => {
@@ -267,6 +313,9 @@ export const onInjectorProgress = async (
 };
 
 export const pickAudioFiles = async (): Promise<string[]> => {
+  if (isTauriEnvironment()) {
+    return await executeCommand<string[]>("pick_audio_files");
+  }
   return new Promise<string[]>((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -320,6 +369,9 @@ export const pickLibraryFolder = async (options?: {
   title?: string;
   confirmLabel?: string;
 }): Promise<string | null> => {
+  if (isTauriEnvironment()) {
+    return await executeCommand<string | null>("pick_library_folder");
+  }
   if (folderPickerRequester) {
     return await folderPickerRequester(options);
   }

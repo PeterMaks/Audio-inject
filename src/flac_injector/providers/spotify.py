@@ -91,10 +91,11 @@ class SpotifyProvider(BaseMetadataProvider):
 
         q = " ".join(query_parts)
         headers = {"Authorization": f"Bearer {token}"}
-        url = f"https://api.spotify.com/v1/search?q={q}&type=track&limit=5"
+        url = "https://api.spotify.com/v1/search"
+        params = {"q": q, "type": "track", "limit": 5}
 
         try:
-            resp = await self.request("GET", url, headers=headers)
+            resp = await self.request("GET", url, params=params, headers=headers)
             if resp.status_code != 200:
                 return []
             data = resp.json()

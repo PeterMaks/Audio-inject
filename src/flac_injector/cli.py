@@ -5,13 +5,19 @@ from typing import Annotated, Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import Progress, TextColumn
 from rich.table import Table
 
 from flac_injector.artwork import ArtworkCache
 from flac_injector.config import get_settings
-from flac_injector.converter import convert_to_flac
+from flac_injector.converter import (
+    DestinationExistsError,
+    convert_to_flac,
+    lossless_conversion_warning,
+    plan_flac_destinations,
+)
 from flac_injector.fingerprint import generate_fingerprint, parse_filename_metadata
 from flac_injector.merger import aggregate_candidates
 from flac_injector.models import TrackMetadata
@@ -231,6 +237,22 @@ def fingerprint(
     console.print(hints_table)
 
 
+def _print_file_error(file_path: Path, error: Exception) -> None:
+    console.print(f"[bold red]Failed:[/bold red] {escape(file_path.name)}: {escape(str(error))}")
+
+
+def _exit_if_failed(failed_count: int, total: int) -> None:
+    if failed_count:
+        console.print(f"[bold red]{failed_count} of {total} file(s) failed.[/bold red]")
+        raise typer.Exit(code=1)
+
+
+def _print_precision_warning(file_path: Path) -> None:
+    warning = lossless_conversion_warning(file_path)
+    if warning:
+        console.print(f"[bold yellow]Warning:[/bold yellow] {escape(warning)}")
+
+
 async def _resolve_and_inject_track(
     file_path: Path,
     providers: list[Any],
@@ -256,7 +278,12 @@ async def _resolve_and_inject_track(
             console.print(f"[dim cyan][DRY-RUN] Would convert {file_path.name} to FLAC[/dim cyan]")
         else:
             console.print(f"[cyan]Converting WAV to FLAC:[/cyan] {file_path.name}...")
-            file_path = convert_to_flac(file_path)
+            _print_precision_warning(file_path)
+            try:
+                file_path = convert_to_flac(file_path)
+            except DestinationExistsError as e:
+                console.print(f"[yellow]Skipping:[/yellow] {escape(str(e))}")
+                return False
             scan_res = inspect_audio(file_path)
 
     existing_album = scan_res.existing_tags.get("ALBUM", [""])[0].strip()
@@ -341,6 +368,8 @@ async def _resolve_and_inject_track(
     if direct_url and songlink_provider:
         try:
             sl_candidates = await songlink_provider.lookup_by_url(direct_url)
+            for cand in sl_candidates:
+                cand.matched_by = "link"
             all_candidates.extend(sl_candidates)
         except Exception:
             pass
@@ -371,6 +400,8 @@ async def _resolve_and_inject_track(
             results = await asyncio.gather(*tasks, return_exceptions=True)
             for r in results:
                 if isinstance(r, list):
+                    for cand in r:
+                        cand.matched_by = "isrc"
                     all_candidates.extend(r)
 
     if not all_candidates and hints.get("title"):
@@ -555,7 +586,8 @@ def inject(
         console.print("[yellow]No supported audio files found to process.[/yellow]")
         return
 
-    async def _run_all() -> None:
+    async def _run_all() -> int:
+        failed_count = 0
         art_cache = ArtworkCache()
         providers = [
             MusicBrainzProvider(settings=settings),
@@ -567,24 +599,29 @@ def inject(
         ]
         try:
             for file_path in audio_files:
-                await _resolve_and_inject_track(
-                    file_path,
-                    providers,
-                    threshold,
-                    dry_run,
-                    overwrite,
-                    convert_wav=convert_wav,
-                    overwrite_art=overwrite_art,
-                    overwrite_unknown=overwrite_unknown,
-                    overwrite_album=overwrite_album,
-                    art_cache=art_cache,
-                    song_link=song_link,
-                )
+                try:
+                    await _resolve_and_inject_track(
+                        file_path,
+                        providers,
+                        threshold,
+                        dry_run,
+                        overwrite,
+                        convert_wav=convert_wav,
+                        overwrite_art=overwrite_art,
+                        overwrite_unknown=overwrite_unknown,
+                        overwrite_album=overwrite_album,
+                        art_cache=art_cache,
+                        song_link=song_link,
+                    )
+                except Exception as e:
+                    failed_count += 1
+                    _print_file_error(file_path, e)
         finally:
             for p in providers:
                 await p.close()
+        return failed_count
 
-    asyncio.run(_run_all())
+    _exit_if_failed(asyncio.run(_run_all()), len(audio_files))
 
 
 @app.command(name="match-spotify")
@@ -718,6 +755,7 @@ def match_spotify(
 
     matched_count = 0
     skipped_count = 0
+    failed_count = 0
     total_gaps_filled = 0
 
     table = Table(
@@ -737,7 +775,7 @@ def match_spotify(
     settings = get_settings()
 
     async def _process_files() -> None:
-        nonlocal matched_count, skipped_count, total_gaps_filled
+        nonlocal matched_count, skipped_count, failed_count, total_gaps_filled
         providers = (
             [
                 MusicBrainzProvider(settings=settings),
@@ -751,100 +789,115 @@ def match_spotify(
 
         try:
             for file_path in audio_files:
-                scan_res = inspect_audio(file_path)
-                if scan_res.audio_format in ("wav", "wave", "aiff", "aif"):
-                    if not convert_wav:
-                        continue
-                    if dry_run:
-                        console.print(
-                            f"[dim cyan][DRY-RUN] Would convert {file_path.name} to FLAC[/dim cyan]"
-                        )
-                    else:
-                        file_path = convert_to_flac(file_path)
-                        scan_res = inspect_audio(file_path)
-
-                match_res = match_file_to_spotify(
-                    file_path=file_path,
-                    spotify_records=spotify_records,
-                    threshold=threshold,
-                    overwrite=overwrite,
-                    scan_result=scan_res,
-                    overwrite_mismatched=overwrite_mismatched,
-                )
-
-                if match_res.is_match and match_res.spotify_record and match_res.metadata_to_inject:
-                    matched_count += 1
-                    total_gaps_filled += len(match_res.missing_gaps_filled)
-                    score_pct = f"{match_res.similarity_score * 100:.1f}%"
-
-                    gaps_desc: list[str] = []
-                    if match_res.missing_gaps_filled:
-                        filled_preview = ", ".join(match_res.missing_gaps_filled[:3])
-                        gaps_desc.append(
-                            f"[green]+{len(match_res.missing_gaps_filled)} gaps[/green] "
-                            f"({filled_preview})"
-                        )
-                    if match_res.overwritten_tags:
-                        overwritten_preview = ", ".join(match_res.overwritten_tags[:3])
-                        gaps_desc.append(
-                            f"[yellow]~{len(match_res.overwritten_tags)} overwrites[/yellow] "
-                            f"({overwritten_preview})"
-                        )
-                    actions_str = " | ".join(gaps_desc) if gaps_desc else "[dim]No new tags[/dim]"
-
-                    art_bytes = None
-                    art_mime = None
-                    if fetch_art and match_res.metadata_to_inject.cover_art_url and providers:
-                        for p in providers:
-                            art_res = await p.fetch_cover_art(
-                                match_res.metadata_to_inject.cover_art_url
+                try:
+                    scan_res = inspect_audio(file_path)
+                    if scan_res.audio_format in ("wav", "wave", "aiff", "aif"):
+                        if not convert_wav:
+                            continue
+                        if dry_run:
+                            console.print(
+                                f"[dim cyan][DRY-RUN] Would convert {file_path.name} "
+                                "to FLAC[/dim cyan]"
                             )
-                            if art_res:
-                                art_bytes, art_mime = art_res
-                                break
+                        else:
+                            _print_precision_warning(file_path)
+                            file_path = convert_to_flac(file_path)
+                            scan_res = inspect_audio(file_path)
 
-                    if dry_run:
-                        status = "[dim cyan]WOULD INJECT[/dim cyan]"
-                    else:
-                        inject_metadata(
-                            file_path,
-                            match_res.metadata_to_inject,
-                            cover_art_bytes=art_bytes,
-                            cover_art_mime=art_mime,
-                            overwrite_existing=overwrite,
-                            overwrite_art=overwrite_art,
-                            overwrite_tags=match_res.overwritten_tags,
+                    match_res = match_file_to_spotify(
+                        file_path=file_path,
+                        spotify_records=spotify_records,
+                        threshold=threshold,
+                        overwrite=overwrite,
+                        scan_result=scan_res,
+                        overwrite_mismatched=overwrite_mismatched,
+                    )
+
+                    if (
+                        match_res.is_match
+                        and match_res.spotify_record
+                        and match_res.metadata_to_inject
+                    ):
+                        matched_count += 1
+                        total_gaps_filled += len(match_res.missing_gaps_filled)
+                        score_pct = f"{match_res.similarity_score * 100:.1f}%"
+
+                        gaps_desc: list[str] = []
+                        if match_res.missing_gaps_filled:
+                            filled_preview = ", ".join(match_res.missing_gaps_filled[:3])
+                            gaps_desc.append(
+                                f"[green]+{len(match_res.missing_gaps_filled)} gaps[/green] "
+                                f"({filled_preview})"
+                            )
+                        if match_res.overwritten_tags:
+                            overwritten_preview = ", ".join(match_res.overwritten_tags[:3])
+                            gaps_desc.append(
+                                f"[yellow]~{len(match_res.overwritten_tags)} overwrites[/yellow] "
+                                f"({overwritten_preview})"
+                            )
+                        actions_str = (
+                            " | ".join(gaps_desc) if gaps_desc else "[dim]No new tags[/dim]"
                         )
-                        status = "[bold green]INJECTED[/bold green]"
 
-                    table.add_row(
-                        file_path.name,
-                        f"[bold green]{score_pct}[/bold green]",
-                        match_res.spotify_record.title,
-                        match_res.spotify_record.artist,
-                        match_res.spotify_record.album,
-                        actions_str,
-                        status,
-                    )
-                else:
+                        art_bytes = None
+                        art_mime = None
+                        if fetch_art and match_res.metadata_to_inject.cover_art_url and providers:
+                            for p in providers:
+                                art_res = await p.fetch_cover_art(
+                                    match_res.metadata_to_inject.cover_art_url
+                                )
+                                if art_res:
+                                    art_bytes, art_mime = art_res
+                                    break
+
+                        if dry_run:
+                            status = "[dim cyan]WOULD INJECT[/dim cyan]"
+                        else:
+                            inject_metadata(
+                                file_path,
+                                match_res.metadata_to_inject,
+                                cover_art_bytes=art_bytes,
+                                cover_art_mime=art_mime,
+                                overwrite_existing=overwrite,
+                                overwrite_art=overwrite_art,
+                                overwrite_tags=match_res.overwritten_tags,
+                            )
+                            status = "[bold green]INJECTED[/bold green]"
+
+                        table.add_row(
+                            file_path.name,
+                            f"[bold green]{score_pct}[/bold green]",
+                            match_res.spotify_record.title,
+                            match_res.spotify_record.artist,
+                            match_res.spotify_record.album,
+                            actions_str,
+                            status,
+                        )
+                    else:
+                        skipped_count += 1
+                        best_hint = (
+                            f"{match_res.spotify_record.title} "
+                            f"({match_res.similarity_score * 100:.1f}%)"
+                            if match_res.spotify_record and match_res.similarity_score > 0
+                            else "-"
+                        )
+                        table.add_row(
+                            file_path.name,
+                            f"[dim red]{match_res.similarity_score * 100:.1f}%[/dim red]"
+                            if match_res.similarity_score > 0
+                            else "[dim]-[/dim]",
+                            f"[dim]{best_hint}[/dim]",
+                            "-",
+                            "-",
+                            "-",
+                            "[dim yellow]SKIPPED (< threshold)[/dim yellow]",
+                        )
+                except DestinationExistsError as e:
                     skipped_count += 1
-                    best_hint = (
-                        f"{match_res.spotify_record.title} "
-                        f"({match_res.similarity_score * 100:.1f}%)"
-                        if match_res.spotify_record and match_res.similarity_score > 0
-                        else "-"
-                    )
-                    table.add_row(
-                        file_path.name,
-                        f"[dim red]{match_res.similarity_score * 100:.1f}%[/dim red]"
-                        if match_res.similarity_score > 0
-                        else "[dim]-[/dim]",
-                        f"[dim]{best_hint}[/dim]",
-                        "-",
-                        "-",
-                        "-",
-                        "[dim yellow]SKIPPED (< threshold)[/dim yellow]",
-                    )
+                    console.print(f"[yellow]Skipping:[/yellow] {escape(str(e))}")
+                except Exception as e:
+                    failed_count += 1
+                    _print_file_error(file_path, e)
         finally:
             for p in providers:
                 await p.close()
@@ -859,6 +912,7 @@ def match_spotify(
         f"Metadata Gaps Filled: [bold cyan]{total_gaps_filled}[/bold cyan]"
     )
     console.print(Panel(summary_text, title="Matching Summary", expand=False))
+    _exit_if_failed(failed_count, len(audio_files))
 
 
 @app.command(name="import-spotify")
@@ -1012,8 +1066,10 @@ def convert(
     console.print(f"[bold]Found {len(source_files)} audio file(s) to convert to FLAC.[/bold]")
 
     settings = get_settings()
+    destinations = plan_flac_destinations(source_files, output_dir)
 
-    async def _run_convert_and_inject() -> None:
+    async def _run_convert_and_inject() -> int:
+        failed_count = 0
         providers = (
             [
                 MusicBrainzProvider(settings=settings),
@@ -1029,11 +1085,7 @@ def convert(
 
         try:
             for src_file in source_files:
-                dest = (
-                    (output_dir / f"{src_file.stem}.flac")
-                    if output_dir
-                    else src_file.with_suffix(".flac")
-                )
+                dest = destinations[src_file]
                 if dry_run:
                     console.print(
                         f"[dim cyan][DRY-RUN] Would convert {src_file.name} -> {dest.name} "
@@ -1041,33 +1093,42 @@ def convert(
                     )
                     continue
 
-                console.print(
-                    f"[cyan]Converting:[/cyan] {src_file.name} -> [bold]{dest.name}[/bold]"
-                )
-                converted_path = convert_to_flac(
-                    src_file,
-                    output_path=dest,
-                    delete_original=delete_original,
-                    compression_level=compression_level,
-                )
-                console.print(
-                    f"[bold green][OK] Converted successfully:[/bold green] {converted_path.name}"
-                )
-
-                if inject_tags and providers:
-                    console.print(f"[cyan]Injecting metadata into:[/cyan] {converted_path.name}...")
-                    await _resolve_and_inject_track(
-                        converted_path,
-                        providers,
-                        threshold=threshold,
-                        dry_run=False,
-                        overwrite=False,
+                try:
+                    console.print(
+                        f"[cyan]Converting:[/cyan] {src_file.name} -> [bold]{dest.name}[/bold]"
                     )
+                    _print_precision_warning(src_file)
+                    converted_path = convert_to_flac(
+                        src_file,
+                        output_path=dest,
+                        delete_original=delete_original,
+                        compression_level=compression_level,
+                    )
+                    console.print(
+                        "[bold green][OK] Converted successfully:[/bold green] "
+                        f"{converted_path.name}"
+                    )
+
+                    if inject_tags and providers:
+                        console.print(
+                            f"[cyan]Injecting metadata into:[/cyan] {converted_path.name}..."
+                        )
+                        await _resolve_and_inject_track(
+                            converted_path,
+                            providers,
+                            threshold=threshold,
+                            dry_run=False,
+                            overwrite=False,
+                        )
+                except Exception as e:
+                    failed_count += 1
+                    _print_file_error(src_file, e)
         finally:
             for p in providers:
                 await p.close()
+        return failed_count
 
-    asyncio.run(_run_convert_and_inject())
+    _exit_if_failed(asyncio.run(_run_convert_and_inject()), len(source_files))
 
 
 @app.command(name="clean-art")
@@ -1113,8 +1174,14 @@ def clean_art(
         )
 
     cleaned_count = 0
+    failed_count = 0
     for f in audio_files:
-        res = clean_embedded_art(f, dry_run=dry_run)
+        try:
+            res = clean_embedded_art(f, dry_run=dry_run)
+        except Exception as e:
+            failed_count += 1
+            _print_file_error(f, e)
+            continue
         if res["modified"]:
             cleaned_count += 1
             action = (
@@ -1168,6 +1235,8 @@ def clean_art(
                     f"  [yellow]• {img}[/yellow] (Note: Causes media players to show same cover. "
                     "Use [bold]--remove-folder-art[/bold] to delete)."
                 )
+
+    _exit_if_failed(failed_count, len(audio_files))
 
 
 @app.command()

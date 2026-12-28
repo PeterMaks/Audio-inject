@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { parseFile } from "music-metadata";
@@ -10,21 +9,22 @@ import {
   CORE_TAGS,
   detectMissingFields,
   parseFilenameMetadata,
+  readArtistValues,
   splitArtists,
   SUPPORTED_EXTENSIONS,
-  toVorbisComments,
   TrackMetadataCandidate,
 } from "./metadataLogic";
 import {
   fetchCoverArtBytes,
   lookupAppleItunes,
   lookupDeezer,
+  lookupDemoTrack,
   lookupMusicBrainz,
-  lookupOfflineFallback,
   lookupSonglink,
   readImageDimensions,
 } from "./providers";
 import { getEnvSettings } from "./settingsStore";
+import { CoverArt, writeTags } from "./tagWriter";
 
 const execFileAsync = promisify(execFile);
 
@@ -76,13 +76,23 @@ export async function findBinary(name: string): Promise<string | null> {
   if (path.isAbsolute(name) && fs.existsSync(name)) {
     return name;
   }
-  try {
-    const { stdout } = await execFileAsync("which", [name]);
-    const found = stdout.trim().split("\n")[0];
-    return found || null;
-  } catch {
-    return null;
+  if (!name || name !== path.basename(name)) return null;
+
+  // Windows needs the file extension. Script shims (.cmd, .bat) cannot be started by execFile.
+  const extensions = process.platform === "win32" && !path.extname(name) ? [".exe", ".com"] : [""];
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    const folder = dir.replace(/^"|"$/g, "");
+    if (!path.isAbsolute(folder)) continue;
+    for (const ext of extensions) {
+      const candidate = path.join(folder, `${name}${ext}`);
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+      }
+    }
   }
+  return null;
 }
 
 export async function ensureDemoLibrary(workspaceRoot: string): Promise<string> {
@@ -191,17 +201,17 @@ function normalizeNativeTags(
   setTag("TITLE", common.title);
 
   if (common.artists && common.artists.length > 0) {
-    tags.ARTIST = splitArtists(common.artists);
+    tags.ARTIST = readArtistValues(common.artists);
   } else if (common.artist) {
     tags.ARTIST = splitArtists(common.artist);
   }
 
   setTag("ALBUM", common.album);
-  setTag("ALBUMARTIST", common.albumartist);
-  if (common.track?.no) setTag("TRACKNUMBER", String(common.track.no));
-  if (common.track?.of) setTag("TRACKTOTAL", String(common.track.of));
-  if (common.disk?.no) setTag("DISCNUMBER", String(common.disk.no));
-  if (common.disk?.of) setTag("DISCTOTAL", String(common.disk.of));
+  setTag("ALBUMARTIST", common.albumArtist);
+  setTag("TRACKNUMBER", common.trackNumber || null);
+  setTag("TRACKTOTAL", common.trackTotal || null);
+  setTag("DISCNUMBER", common.discNumber || null);
+  setTag("DISCTOTAL", common.discTotal || null);
 
   if (common.date) {
     setTag("DATE", common.date);
@@ -213,31 +223,35 @@ function normalizeNativeTags(
     setTag("YEAR", String(common.year));
   }
 
-  if (common.genre && common.genre.length > 0) {
-    const cleanGenres = common.genre.map((g) => g.trim()).filter(Boolean);
+  if (common.genres && common.genres.length > 0) {
+    const cleanGenres = common.genres.map((g) => g.trim()).filter(Boolean);
     if (cleanGenres.length) tags.GENRE = cleanGenres;
   }
 
-  if (common.isrc && common.isrc.length > 0) {
-    setTag("ISRC", common.isrc[0]);
+  if (common.isrcs && common.isrcs.length > 0) {
+    setTag("ISRC", common.isrcs[0]);
   }
   if (common.bpm) setTag("BPM", String(common.bpm));
-  if (common.label && common.label.length > 0) setTag("LABEL", common.label[0]);
+  if (common.labels && common.labels.length > 0) setTag("LABEL", common.labels[0]);
   if (common.copyright) setTag("COPYRIGHT", common.copyright);
-  if (common.composer && common.composer.length > 0) {
-    tags.COMPOSER = common.composer.filter(Boolean);
+  if (common.composers && common.composers.length > 0) {
+    tags.COMPOSER = common.composers.filter(Boolean);
   }
   if (common.barcode) setTag("BARCODE", common.barcode);
-  if (common.musicbrainz_trackid) setTag("MUSICBRAINZ_TRACKID", common.musicbrainz_trackid);
-  if (common.musicbrainz_albumid) setTag("MUSICBRAINZ_ALBUMID", common.musicbrainz_albumid);
-  if (common.musicbrainz_artistid && common.musicbrainz_artistid.length > 0) {
-    setTag("MUSICBRAINZ_ARTISTID", common.musicbrainz_artistid[0]);
+  if (common.mbRecordingId) setTag("MUSICBRAINZ_TRACKID", common.mbRecordingId);
+  if (common.mbReleaseId) setTag("MUSICBRAINZ_ALBUMID", common.mbReleaseId);
+  if (common.mbArtistId && common.mbArtistId.length > 0) {
+    setTag("MUSICBRAINZ_ARTISTID", common.mbArtistId[0]);
   }
-  if (common.acoustid_id) setTag("ACOUSTID_ID", common.acoustid_id);
+  if (common.acoustId) setTag("ACOUSTID_ID", common.acoustId);
 
   for (const tagList of Object.values(metadata.native)) {
     for (const entry of tagList) {
-      const idUpper = entry.id.toUpperCase();
+      // ID3 stores this app's MusicBrainz IDs as "TXXX:MusicBrainz Track Id".
+      const idUpper = entry.id.toUpperCase().replace(/^TXXX:/, "").replace(/ /g, "_").replace(
+        "TRACK_ID",
+        "TRACKID"
+      ).replace("ALBUM_ID", "ALBUMID").replace("ARTIST_ID", "ARTISTID");
       if (
         [
           "ISRC",
@@ -501,93 +515,81 @@ export async function runFingerprintFile(filePath: string): Promise<{
 export async function writeTagsAndArtwork(
   filePath: string,
   meta: TrackMetadataCandidate,
-  coverArt: { bytes: Buffer; mime: string } | null,
+  coverArt: CoverArt | null,
   overwriteExisting: boolean = false
 ): Promise<void> {
-  const ffmpegBin = await findBinary("ffmpeg");
-  if (!ffmpegBin) {
-    throw new Error("FFmpeg binary not available for metadata injection");
-  }
-
   const absPath = path.resolve(filePath);
-  const ext = path.extname(absPath).toLowerCase();
   const current = await inspectAudioFile(absPath, false);
-  const proposedVorbis = toVorbisComments(meta);
+  const newCover = overwriteExisting || !current.has_cover_art ? coverArt : null;
 
-  const finalTags: Record<string, string[]> = {};
-  if (!overwriteExisting) {
-    for (const [k, vals] of Object.entries(current.existing_tags)) {
-      if (vals.length > 0) finalTags[k] = [...vals];
+  await writeTags(absPath, meta, newCover, overwriteExisting, async (tmpPath) => {
+    const written = await inspectAudioFile(tmpPath, false);
+    if (detectMissingFields(written.existing_tags).includes("TITLE")) {
+      throw new Error("The tags could not be read back, so the original was kept");
     }
+  });
+}
+
+export class DestinationExistsError extends Error {}
+
+const MIN_CONVERT_TIMEOUT_SECONDS = 120;
+const UNKNOWN_DURATION_TIMEOUT_SECONDS = 3600;
+
+interface SourceProbe {
+  timeoutMs: number;
+  /** Set when FLAC cannot store the source without losing precision. */
+  precisionWarning: string | null;
+}
+
+async function probeSource(ffmpegBin: string, srcPath: string): Promise<SourceProbe> {
+  // Without an output file ffmpeg prints the stream info and exits with an error code.
+  const info = await execFileAsync(ffmpegBin, ["-hide_banner", "-i", srcPath], { timeout: 30000 })
+    .then(({ stderr }) => stderr)
+    .catch((err: { stderr?: string }) => err.stderr || "");
+
+  const time = info.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  const duration = time
+    ? Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3])
+    : UNKNOWN_DURATION_TIMEOUT_SECONDS;
+  const codec = info.match(/Audio:\s*(pcm_(?:f\d+|s32|u32|s64)\w*)/)?.[1];
+
+  return {
+    timeoutMs: Math.max(MIN_CONVERT_TIMEOUT_SECONDS, duration) * 1000,
+    precisionWarning: codec
+      ? `${path.basename(srcPath)} is ${codec} audio. FLAC output is limited to 24-bit integers, so this conversion is not bit exact and peaks above full scale are clipped. The original file is kept.`
+      : null,
+  };
+}
+
+/** Gives every source its own FLAC path, numbering names that would collide. */
+export function planFlacDestinations(
+  sources: string[],
+  outputDir?: string | null
+): Map<string, string> {
+  const planned = new Map<string, string>();
+  const used = new Set<string>();
+  for (const src of sources) {
+    const folder = outputDir ? path.resolve(outputDir) : path.dirname(src);
+    const stem = path.parse(src).name;
+    let dest = path.join(folder, `${stem}.flac`);
+    // Compare in lower case, because Windows and macOS treat 01.flac and 01.FLAC as one file.
+    for (let n = 2; used.has(dest.toLowerCase()); n++) {
+      dest = path.join(folder, `${stem} (${n}).flac`);
+    }
+    used.add(dest.toLowerCase());
+    planned.set(src, dest);
   }
-  for (const [k, vals] of Object.entries(proposedVorbis)) {
-    const existing = finalTags[k];
-    const hasRealExisting =
-      existing &&
-      existing.some(
-        (v) => v.trim() && !["unknown", "unknown album", "unknown artist"].includes(v.toLowerCase())
-      );
-    if (overwriteExisting || !hasRealExisting) {
-      finalTags[k] = vals;
-    }
-  }
-
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "flac-meta-"));
-  const tmpOut = path.join(tmpDir, `tagged${ext}`);
-  let tmpArtPath: string | null = null;
-
-  try {
-    const args: string[] = ["-y", "-v", "error", "-i", absPath];
-
-    if (coverArt && coverArt.bytes.length > 0 && (overwriteExisting || !current.has_cover_art)) {
-      const artExt = coverArt.mime.includes("png") ? ".png" : ".jpg";
-      tmpArtPath = path.join(tmpDir, `cover${artExt}`);
-      fs.writeFileSync(tmpArtPath, coverArt.bytes);
-      args.push("-i", tmpArtPath);
-      args.push("-map", "0:a:0", "-map", "1:v:0");
-      args.push("-c:a", "copy", "-c:v", "copy");
-      args.push("-disposition:v:0", "attached_pic");
-      args.push("-metadata:s:v", "title=Album cover");
-      args.push("-metadata:s:v", "comment=Cover (front)");
-    } else {
-      args.push("-map", "0", "-c", "copy");
-    }
-
-    if (ext === ".mp3") {
-      args.push("-id3v2_version", "4");
-    }
-
-    args.push("-map_metadata", "-1");
-
-    for (const [key, values] of Object.entries(finalTags)) {
-      const joined = values.join("; ");
-      if (joined) {
-        args.push("-metadata", `${key}=${joined}`);
-      }
-    }
-
-    args.push(tmpOut);
-    await execFileAsync(ffmpegBin, args, { timeout: 30000 });
-
-    if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0) {
-      throw new Error("FFmpeg produced an empty output file");
-    }
-
-    // Copy then unlink to support cross-device moves.
-    fs.copyFileSync(tmpOut, absPath);
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
+  return planned;
 }
 
 export async function convertAudioToFlac(
   srcPath: string,
   options: {
-    outputDir?: string | null;
+    destination?: string;
     compressionLevel?: number;
     deleteOriginal?: boolean;
-  }
-): Promise<string> {
+  } = {}
+): Promise<{ path: string; warning: string | null }> {
   const ffmpegBin = await findBinary("ffmpeg");
   if (!ffmpegBin) {
     throw new Error("FFmpeg binary is required for WAV to FLAC conversion");
@@ -598,39 +600,63 @@ export async function convertAudioToFlac(
     throw new Error(`Source file not found: ${absSrc}`);
   }
 
-  const stem = path.parse(absSrc).name;
-  const destDir = options.outputDir ? path.resolve(options.outputDir) : path.dirname(absSrc);
-  fs.mkdirSync(destDir, { recursive: true });
-  const destPath = path.join(destDir, `${stem}.flac`);
+  const destPath = options.destination
+    ? path.resolve(options.destination)
+    : path.join(path.dirname(absSrc), `${path.parse(absSrc).name}.flac`);
+  const refuseExisting = () => {
+    if (fs.existsSync(destPath)) {
+      throw new DestinationExistsError(
+        `${destPath} already exists and was not overwritten. The source ${path.basename(absSrc)} was kept.`
+      );
+    }
+  };
+  refuseExisting();
+
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
   const level = Math.min(12, Math.max(0, Math.round(options.compressionLevel ?? 8)));
+  const probe = await probeSource(ffmpegBin, absSrc);
+  const tmpPath = path.join(path.dirname(destPath), `.${crypto.randomUUID()}.tmp.flac`);
 
-  await execFileAsync(
-    ffmpegBin,
-    [
-      "-y",
-      "-v",
-      "error",
-      "-i",
-      absSrc,
-      "-c:a",
-      "flac",
-      "-compression_level",
-      String(level),
-      destPath,
-    ],
-    { timeout: 60000 }
-  );
+  try {
+    await execFileAsync(
+      ffmpegBin,
+      [
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        absSrc,
+        "-c:a",
+        "flac",
+        "-compression_level",
+        String(level),
+        tmpPath,
+      ],
+      { timeout: probe.timeoutMs }
+    );
 
-  await inspectAudioFile(destPath, false);
+    const converted = await inspectAudioFile(tmpPath, false);
+    if (converted.duration_seconds <= 0) {
+      throw new Error(`Converted file has no audio: ${destPath}`);
+    }
+    refuseExisting();
+    fs.renameSync(tmpPath, destPath);
+  } finally {
+    fs.rmSync(tmpPath, { force: true });
+  }
 
-  if (options.deleteOriginal && absSrc !== destPath) {
+  if (options.deleteOriginal && !probe.precisionWarning) {
     try {
       fs.unlinkSync(absSrc);
     } catch {
     }
   }
 
-  return destPath;
+  return { path: destPath, warning: probe.precisionWarning };
+}
+
+function isDemoFile(filePath: string): boolean {
+  return path.dirname(path.resolve(filePath)) === path.join(process.cwd(), "demo-library");
 }
 
 export async function runInjectPipeline(
@@ -673,6 +699,7 @@ export async function runInjectPipeline(
 
   for (let idx = 0; idx < totalFiles; idx++) {
     let filePath = audioFiles[idx];
+    let conversionWarning: string | null = null;
     const basePct = (idx / totalFiles) * 100;
     const step = 100 / totalFiles;
 
@@ -705,7 +732,9 @@ export async function runInjectPipeline(
             percent: Math.round(basePct + step * 0.1),
             message: `Encoding WAV to lossless FLAC: ${path.basename(filePath)}…`,
           });
-          filePath = await convertAudioToFlac(filePath, { compressionLevel: 8 });
+          const converted = await convertAudioToFlac(filePath, { compressionLevel: 8 });
+          conversionWarning = converted.warning;
+          filePath = converted.path;
           scanRes = await inspectAudioFile(filePath, false);
         }
       }
@@ -792,8 +821,8 @@ export async function runInjectPipeline(
         }
         if (mbRes.status === "fulfilled") allCandidates.push(...mbRes.value);
 
-        if (allCandidates.length === 0) {
-          allCandidates.push(...lookupOfflineFallback(hints.title, hints.artist));
+        if (allCandidates.length === 0 && isDemoFile(filePath)) {
+          allCandidates.push(...lookupDemoTrack(hints.title, hints.artist));
         }
       }
 
@@ -829,7 +858,7 @@ export async function runInjectPipeline(
         continue;
       }
 
-      let coverArt: { bytes: Buffer; mime: string } | null = null;
+      let coverArt: CoverArt | null = null;
       if (best.cover_art_url && (!scanRes.has_cover_art || overwrite)) {
         emitProgress({
           type: "progress",
@@ -875,6 +904,7 @@ export async function runInjectPipeline(
         itemsResult.push({
           file: filePath,
           status: "injected",
+          ...(conversionWarning ? { warning: conversionWarning } : {}),
           metadata: best,
           cover_art_url: best.cover_art_url,
           confidence_score: best.confidence_score,
@@ -889,6 +919,11 @@ export async function runInjectPipeline(
         });
       }
     } catch (err) {
+      if (err instanceof DestinationExistsError) {
+        skipped++;
+        itemsResult.push({ file: filePath, status: "skipped", reason: err.message });
+        continue;
+      }
       failed++;
       itemsResult.push({
         file: filePath,
@@ -937,13 +972,12 @@ export async function runConvertPipeline(
   let converted = 0;
   let failed = 0;
   const items: Record<string, unknown>[] = [];
+  const destinations = planFlacDestinations(sourceFiles, params.outputDir);
 
   for (let i = 0; i < total; i++) {
     const src = sourceFiles[i];
     const basePct = (i / total) * 100;
-    const dest = params.outputDir
-      ? path.join(path.resolve(params.outputDir), `${path.parse(src).name}.flac`)
-      : path.join(path.dirname(src), `${path.parse(src).name}.flac`);
+    const dest = destinations.get(src)!;
 
     emitProgress({
       type: "progress",
@@ -962,8 +996,8 @@ export async function runConvertPipeline(
     }
 
     try {
-      const convertedPath = await convertAudioToFlac(src, {
-        outputDir: params.outputDir,
+      const { path: convertedPath, warning } = await convertAudioToFlac(src, {
+        destination: dest,
         compressionLevel: params.compressionLevel ?? 8,
         deleteOriginal: Boolean(params.deleteOriginal),
       });
@@ -973,6 +1007,7 @@ export async function runConvertPipeline(
         source: src,
         destination: convertedPath,
         status: "converted",
+        ...(warning ? { warning } : {}),
       };
 
       if (params.inject ?? true) {

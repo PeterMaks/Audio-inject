@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   CloudArrowUp,
@@ -7,6 +7,9 @@ import {
   Sparkle,
 } from "@phosphor-icons/react";
 import {
+  isTauriEnvironment,
+  onNativeFileDrop,
+  pickAudioFiles,
   pickLibraryFolder,
   uploadAudioFiles,
 } from "../lib/tauriClient";
@@ -24,11 +27,27 @@ export const DropZone: React.FC<DropZoneProps> = ({
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isDesktopApp = isTauriEnvironment();
+
+  const onPathsSelectedRef = useRef(onPathsSelected);
+  onPathsSelectedRef.current = onPathsSelected;
+
+  useEffect(() => {
+    const listening = onNativeFileDrop({
+      onHover: setIsDragOver,
+      onDrop: (paths) => onPathsSelectedRef.current(paths),
+    });
+    return () => {
+      void listening.then((unlisten) => unlisten());
+    };
+  }, []);
 
   const handleUploadFiles = async (files: FileList | File[]) => {
     if (!files || files.length === 0) return;
     setIsUploading(true);
+    setUploadError(null);
     try {
       const uploadedPaths = await uploadAudioFiles(files);
       if (uploadedPaths.length > 0) {
@@ -36,13 +55,19 @@ export const DropZone: React.FC<DropZoneProps> = ({
       }
     } catch (err) {
       console.error("Audio upload error:", err);
+      setUploadError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setIsUploading(false);
     }
   };
 
-  const handleSelectFiles = () => {
-    fileInputRef.current?.click();
+  const handleSelectFiles = async () => {
+    if (!isDesktopApp) {
+      fileInputRef.current?.click();
+      return;
+    }
+    const paths = await pickAudioFiles();
+    if (paths.length > 0) onPathsSelected(paths);
   };
 
   const handleSelectDirectory = async () => {
@@ -117,12 +142,21 @@ export const DropZone: React.FC<DropZoneProps> = ({
           ? "Uploading audio masters"
           : isScanning
             ? "Scanning audio library"
-            : "Drop audio files or folders"}
+            : isDesktopApp
+              ? "Drop audio files or folders"
+              : "Drop audio files"}
       </h2>
       <p className="body-6 text-[#A1A1A6] mt-2 max-w-md">
-        Drag FLAC, MP3, or uncompressed WAV masters here, or open a local folder
-        to audit tags, verify fingerprints, and embed master artwork.
+        {isDesktopApp
+          ? "Drag FLAC, MP3, or uncompressed WAV masters here, or open a local folder to audit tags, verify fingerprints, and embed master artwork."
+          : "Dropped files are uploaded as copies, and your originals stay unchanged. Download the tagged copies when you are done, or select a library folder to edit files in place."}
       </p>
+
+      {uploadError && (
+        <p role="alert" className="caption-4 text-[#FF453A] mt-2">
+          {uploadError}
+        </p>
+      )}
 
       {busy ? (
         <div

@@ -1,3 +1,4 @@
+import base64
 import io
 from pathlib import Path
 from typing import Any
@@ -528,6 +529,27 @@ def _inject_wav(
     }
 
 
+def _decode_legacy_pictures(audio: FLAC) -> list[Picture] | None:
+    """Read covers stored in text tags, or return None if one of them cannot be read."""
+    pictures: list[Picture] = []
+    try:
+        for value in audio.get("METADATA_BLOCK_PICTURE", []):
+            pictures.append(Picture(base64.b64decode(value)))
+        for value in audio.get("COVERART", []):
+            data = base64.b64decode(value)
+            with Image.open(io.BytesIO(data)) as img:
+                pic = Picture()
+                pic.type = 3
+                pic.mime = f"image/{(img.format or 'JPEG').lower()}"
+                pic.width, pic.height = img.size
+                pic.depth = 24
+                pic.data = data
+            pictures.append(pic)
+    except Exception:
+        return None
+    return [p for p in pictures if p.data]
+
+
 def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str, Any]:
     path = Path(file_path).resolve()
     if not path.is_file():
@@ -541,10 +563,22 @@ def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str
             raise InjectionError(f"Cannot open FLAC file {path}: {e}") from e
 
         pics_before = len(audio.pictures) if audio.pictures else 0
+        pics_after = 1 if pics_before > 0 else 0
         legacy_removed = []
         modified = False
 
-        if audio.tags:
+        can_remove_legacy = pics_before > 0
+        if not pics_before and audio.tags:
+            # The text tag may hold the only cover, so move it to a picture block first.
+            legacy_pics = _decode_legacy_pictures(audio)
+            can_remove_legacy = legacy_pics is not None
+            if legacy_pics:
+                front = [p for p in legacy_pics if p.type == 3]
+                pics_after = 1
+                if not dry_run:
+                    audio.add_picture(max(front or legacy_pics, key=lambda p: len(p.data)))
+
+        if audio.tags and can_remove_legacy:
             for tag in ["METADATA_BLOCK_PICTURE", "COVERART", "COVERARTMIME"]:
                 if tag in audio:
                     legacy_removed.append(tag)
@@ -566,12 +600,11 @@ def clean_embedded_art(file_path: Path | str, dry_run: bool = False) -> dict[str
         if modified and not dry_run:
             audio.save()
 
-        pics_after = 1 if pics_before > 0 else 0
         return {
             "path": str(path),
             "format": "flac",
             "pictures_before": pics_before,
-            "pictures_after": pics_after if pics_before > 1 else pics_before,
+            "pictures_after": pics_after,
             "legacy_tags_removed": legacy_removed,
             "modified": modified,
         }

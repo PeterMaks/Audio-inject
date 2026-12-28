@@ -294,6 +294,7 @@ async fn run_inject(
     overwrite: bool,
     convert_wav: bool,
     recursive: bool,
+    song_link: Option<String>,
 ) -> Result<Value, String> {
     let params = json!({
         "paths": paths,
@@ -302,6 +303,7 @@ async fn run_inject(
         "overwrite": overwrite,
         "convert_wav": convert_wav,
         "recursive": recursive,
+        "song_link": song_link,
     });
     execute_bridge_command(Some(&app), "inject", params).await
 }

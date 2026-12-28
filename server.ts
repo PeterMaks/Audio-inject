@@ -15,30 +15,56 @@ import {
   runScanPaths,
 } from "./server/audioEngine";
 import { SUPPORTED_EXTENSIONS } from "./server/metadataLogic";
+import { isTrustedRequest, parseAllowedHosts } from "./server/security";
 import {
   getEnvSettings,
+  getMusicFolders,
+  getPublicSettings,
   initSettingsStore,
   saveEnvSettings,
 } from "./server/settingsStore";
+import { createUploadFolderName, safeUploadName } from "./server/uploads";
+
+if (process.argv.includes("--production")) {
+  process.env.NODE_ENV = "production";
+}
 
 const WORKSPACE_ROOT = process.cwd();
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = "0.0.0.0";
+// The server can read and change files, so other machines get access only if the user sets
+// SERVER_HOST and lists the host names in ALLOWED_HOSTS.
+const HOST = process.env.SERVER_HOST || "127.0.0.1";
+const ALLOWED_HOSTS = parseAllowedHosts(process.env.ALLOWED_HOSTS);
 const UPLOADS_DIR = path.join(WORKSPACE_ROOT, "uploads");
 
 initSettingsStore(WORKSPACE_ROOT);
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
+function isInside(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function realPath(target: string): string {
+  try {
+    return fs.realpathSync(target);
+  } catch {
+    // The target may not exist yet, for example a new output folder.
+    const parent = path.dirname(target);
+    return parent === target ? target : path.join(realPath(parent), path.basename(target));
+  }
+}
+
 function resolveSafePath(inputPath?: string | null): string {
   if (!inputPath || !inputPath.trim()) {
     return WORKSPACE_ROOT;
   }
-  const candidate = path.isAbsolute(inputPath)
-    ? path.resolve(inputPath)
-    : path.resolve(WORKSPACE_ROOT, inputPath);
-  const rel = path.relative(WORKSPACE_ROOT, candidate);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new Error("Access denied: path must remain inside workspace");
+  const candidate = path.resolve(WORKSPACE_ROOT, inputPath);
+  const allowedRoots = [WORKSPACE_ROOT, ...getMusicFolders()];
+  if (!allowedRoots.some((root) => isInside(realPath(root), realPath(candidate)))) {
+    throw new Error(
+      "Access denied: this folder is outside the workspace. Add it to MUSIC_FOLDERS in .env and restart the server."
+    );
   }
   return candidate;
 }
@@ -76,10 +102,8 @@ function browseWorkspace(targetPath?: string | null) {
   }
 
   const parentDir = path.dirname(resolved);
-  const parent =
-    resolved !== WORKSPACE_ROOT && !path.relative(WORKSPACE_ROOT, parentDir).startsWith("..")
-      ? parentDir
-      : null;
+  const isRoot = [WORKSPACE_ROOT, ...getMusicFolders()].includes(resolved);
+  const parent = isRoot ? null : parentDir;
 
   return {
     current: resolved,
@@ -192,12 +216,13 @@ async function handleRpcAction(
   }
 
   if (action === "get_settings" || action === "get_env") {
-    return getEnvSettings();
+    return getPublicSettings();
   }
 
   if (action === "save_settings" || action === "set_env") {
     const incoming = (params.settings || {}) as Record<string, unknown>;
-    return saveEnvSettings(incoming, WORKSPACE_ROOT);
+    saveEnvSettings(incoming, WORKSPACE_ROOT);
+    return getPublicSettings();
   }
 
   if (action === "browse_filesystem") {
@@ -211,14 +236,21 @@ async function startServer() {
   const demoDir = await ensureDemoLibrary(WORKSPACE_ROOT);
 
   const app = express();
+  app.use((req, res, next) => {
+    if (isTrustedRequest(req.headers, ALLOWED_HOSTS)) {
+      next();
+    } else {
+      res.status(403).json({ error: "Request blocked: unknown host or origin" });
+    }
+  });
   app.use(express.json({ limit: "10mb" }));
 
   const storage = multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-    filename: (_req, file, cb) => {
-      const safeName = path.basename(file.originalname).replace(/[^\w.\-\s,&()]/g, "_");
-      cb(null, safeName);
+    destination: (_req, _file, cb) => {
+      const folder = path.join(UPLOADS_DIR, createUploadFolderName());
+      fs.mkdir(folder, { recursive: true }, (err) => cb(err, folder));
     },
+    filename: (_req, file, cb) => cb(null, safeUploadName(file.originalname)),
   });
 
   const upload = multer({
@@ -264,6 +296,11 @@ async function startServer() {
         description: "Audio files uploaded during this browser session",
         path: UPLOADS_DIR,
       },
+      ...getMusicFolders().map((folder) => ({
+        label: path.basename(folder) || folder,
+        description: folder,
+        path: folder,
+      })),
     ].filter((p) => fs.existsSync(p.path));
     res.json({ presets, workspaceRoot: WORKSPACE_ROOT });
   });
@@ -273,8 +310,24 @@ async function startServer() {
     res.json({ paths: files.map((f) => f.path) });
   });
 
+  // Uploads are copies, so this is how a browser user gets the tagged files back.
+  app.get("/api/download", (req, res) => {
+    const target = path.resolve(typeof req.query.path === "string" ? req.query.path : "");
+    const isAudio = SUPPORTED_EXTENSIONS.has(path.extname(target).toLowerCase());
+    if (!isAudio || !fs.existsSync(target) || !isInside(realPath(UPLOADS_DIR), realPath(target))) {
+      res.status(404).json({ error: "Uploaded file not found" });
+      return;
+    }
+    res.download(target);
+  });
+
   const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: "/ws",
+    verifyClient: ({ req }: { req: http.IncomingMessage }) =>
+      isTrustedRequest(req.headers, ALLOWED_HOSTS),
+  });
   const clients = new Set<WebSocket>();
 
   const broadcastProgress: ProgressEmitter = (payload) => {

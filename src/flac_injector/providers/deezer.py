@@ -38,17 +38,15 @@ class DeezerProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        query_parts = [f'track:"{title}"']
-        if artist:
-            query_parts.append(f'artist:"{artist}"')
-        if album:
-            query_parts.append(f'album:"{album}"')
-
-        q = " ".join(query_parts)
-        url = f"https://api.deezer.com/search?q={q}&limit=5"
+        # Deezer has no escape for quotes inside a quoted term.
+        fields = {"track": title, "artist": artist, "album": album}
+        q = " ".join(
+            '{}:"{}"'.format(key, value.replace('"', " ")) for key, value in fields.items() if value
+        )
+        url = "https://api.deezer.com/search"
 
         try:
-            resp = await self.request("GET", url)
+            resp = await self.request("GET", url, params={"q": q, "limit": 5})
             if resp.status_code != 200:
                 return []
             data = resp.json()
@@ -97,6 +95,12 @@ class DeezerProvider(BaseMetadataProvider):
             else None
         )
 
+        contributors = [
+            c["name"]
+            for c in data.get("contributors") or []
+            if isinstance(c, dict) and c.get("name")
+        ]
+
         track_pos = str(data.get("track_position", "1")) if data.get("track_position") else None
         release_date = data.get("release_date")
         bpm = float(data["bpm"]) if data.get("bpm") else None
@@ -106,6 +110,7 @@ class DeezerProvider(BaseMetadataProvider):
         return TrackMetadata(
             title=title,
             artist=artist,
+            artists=[artist, *contributors],
             album=album_name,
             track_number=track_pos,
             date=release_date,

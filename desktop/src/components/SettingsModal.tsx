@@ -9,7 +9,7 @@ import {
   WarningCircle,
   ShieldCheck,
 } from "@phosphor-icons/react";
-import { getSettings, saveSettings } from "../lib/tauriClient";
+import { getSettings, isTauriEnvironment, saveSettings } from "../lib/tauriClient";
 import { EnvSettings } from "../types/injector";
 
 interface SettingsModalProps {
@@ -138,6 +138,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
     setSaveError(null);
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
+
+  // The server sends stored keys as dots. Drop them once the user starts typing a new key.
+  const updateSecretField = (
+    key: "ACOUSTID_API_KEY" | "SPOTIFY_CLIENT_SECRET" | "DISCOGS_TOKEN" | "SONGLINK_API_KEY",
+    value: string
+  ) => updateTextField(key, value.replace(/\u2022/g, ""));
 
   const updateNumericDraft = (key: keyof NumericDrafts, value: string) => {
     setSaveStatus("idle");
@@ -292,7 +298,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
               placeholder="Required for Chromaprint waveform lookup"
               value={settings.ACOUSTID_API_KEY}
               onChange={(e) =>
-                updateTextField("ACOUSTID_API_KEY", e.target.value)
+                updateSecretField("ACOUSTID_API_KEY", e.target.value)
               }
               className={`sm:col-span-2 ${getInputClass(false, true)}`}
             />
@@ -330,7 +336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
               placeholder="Optional Spotify secret"
               value={settings.SPOTIFY_CLIENT_SECRET}
               onChange={(e) =>
-                updateTextField("SPOTIFY_CLIENT_SECRET", e.target.value)
+                updateSecretField("SPOTIFY_CLIENT_SECRET", e.target.value)
               }
               className={`sm:col-span-2 ${getInputClass(false, true)}`}
             />
@@ -348,7 +354,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
               type={showSecrets ? "text" : "password"}
               placeholder="Optional Discogs personal token"
               value={settings.DISCOGS_TOKEN || ""}
-              onChange={(e) => updateTextField("DISCOGS_TOKEN", e.target.value)}
+              onChange={(e) => updateSecretField("DISCOGS_TOKEN", e.target.value)}
               className={`sm:col-span-2 ${getInputClass(false, true)}`}
             />
           </div>
@@ -366,7 +372,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
               placeholder="Optional Songlink or Odesli API key"
               value={settings.SONGLINK_API_KEY || ""}
               onChange={(e) =>
-                updateTextField("SONGLINK_API_KEY", e.target.value)
+                updateSecretField("SONGLINK_API_KEY", e.target.value)
               }
               className={`sm:col-span-2 ${getInputClass(false, true)}`}
             />
@@ -425,8 +431,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
               id="settings-fpcalc"
               type="text"
               value={settings.FPCALC_PATH}
+              readOnly={!isTauriEnvironment()}
+              title={
+                isTauriEnvironment()
+                  ? undefined
+                  : "Set FPCALC_PATH in the .env file and restart the server"
+              }
               onChange={(e) => updateTextField("FPCALC_PATH", e.target.value)}
-              className={`sm:col-span-2 ${getInputClass(false, true)}`}
+              className={`sm:col-span-2 ${getInputClass(false, true)} read-only:opacity-60`}
             />
           </div>
 

@@ -2,10 +2,7 @@ import React, { useState, useEffect } from "react";
 import { AnimatePresence, motion, PanInfo, useDragControls } from "framer-motion";
 import {
   X,
-  Sparkle,
   CornersOut,
-  Waveform,
-  Fingerprint,
   Copy,
   Check,
   CaretLeft,
@@ -76,7 +73,7 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
       setFpError(
         err instanceof Error
           ? err.message
-          : "Unable to compute acoustic fingerprint via fpcalc."
+          : "Could not create a fingerprint. Check the fpcalc path in Settings."
       );
     } finally {
       setFpLoading(false);
@@ -139,10 +136,7 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
               className="flex items-start justify-between gap-3 shrink-0 touch-none cursor-grab active:cursor-grabbing"
             >
               <div className="min-w-0">
-                <span className="caption-3 uppercase text-[#0A84FF]">
-                  Track inspector
-                </span>
-                <h2 className="title-2 text-[#F5F5F7] truncate mt-0.5">
+                <h2 className="title-2 text-[#F5F5F7] truncate">
                   {item.existing_tags.TITLE?.[0] || item.filename}
                 </h2>
                 <p className="body-6 text-[#A1A1A6] truncate">
@@ -199,15 +193,15 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setZoomArt(true)}
-                    aria-label="Preview master artwork"
+                    aria-label="Enlarge cover"
                     className="relative group w-24 h-24 rounded-lg overflow-hidden bg-[#000000] border border-white/[0.12] shrink-0 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A84FF]"
                   >
                     <img
                       src={item.cover_art_data_url}
                       alt="Album cover"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex items-center justify-center">
                       <CornersOut size={18} className="text-white" />
                     </div>
                   </button>
@@ -218,17 +212,6 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                 )}
 
                 <div className="flex-1 min-w-0 space-y-2">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#272727] border border-white/[0.12] caption-4 text-[#F5F5F7]">
-                    <Waveform size={14} className="text-[#0A84FF]" />
-                    <span>
-                      {item.audio_format === "mp3"
-                        ? "MPEG audio"
-                        : item.bits_per_sample > 16 || item.sample_rate > 48000
-                          ? "High resolution lossless"
-                          : "Lossless PCM"}
-                    </span>
-                  </div>
-
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1 caption-4 tabular-nums">
                     <div className="text-[#A1A1A6]">
                       Resolution:{" "}
@@ -273,15 +256,9 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
 
               <section className="rounded-lg apple-surface-subtle p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Fingerprint
-                      size={18}
-                      className="text-[#0A84FF] shrink-0"
-                    />
-                    <span className="title-4 text-[#F5F5F7] truncate">
-                      Chromaprint acoustic fingerprint
-                    </span>
-                  </div>
+                  <h3 className="title-4 text-[#F5F5F7] truncate">
+                    Audio fingerprint
+                  </h3>
                   <button
                     type="button"
                     onClick={handleComputeFingerprint}
@@ -367,8 +344,8 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                 <div className="flex items-center justify-between px-1">
                   <h3 className="title-4 text-[#F5F5F7]">
                     {item.audio_format === "flac"
-                      ? "Vorbis comment header"
-                      : "ID3v2.4 frame header"}
+                      ? "Vorbis comments"
+                      : "ID3v2.4 tags"}
                   </h3>
                   <span className="caption-4 text-[#A1A1A6] tabular-nums">
                     {tagEntries.length}{" "}
@@ -379,7 +356,7 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                 <div className="rounded-lg apple-surface-subtle overflow-hidden">
                   {tagEntries.length === 0 ? (
                     <div className="p-6 text-center body-6 text-[#A1A1A6]">
-                      No metadata tags embedded in this file.
+                      This file has no tags.
                     </div>
                   ) : (
                     tagEntries.map(([key, vals], idx) => (
@@ -409,10 +386,10 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                 }`}
               >
                 {item.is_incomplete
-                  ? `${item.missing_fields.length} core ${
+                  ? `${item.missing_fields.length} ${
                       item.missing_fields.length === 1 ? "field" : "fields"
                     } missing`
-                  : "All canonical fields verified"}
+                  : "No fields missing"}
               </span>
               {downloadUrl && (
                 <a
@@ -426,10 +403,9 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onInject(item)}
-                className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2 shrink-0"
+                className="apple-btn-primary rounded-xl button-sm px-4 py-2 shrink-0"
               >
-                <Sparkle size={16} weight="bold" />
-                <span>Resolve and inject track</span>
+                <span>Inject metadata</span>
               </button>
             </div>
           </motion.div>
@@ -467,7 +443,7 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                   </button>
                   <img
                     src={item.cover_art_data_url}
-                    alt="Master artwork"
+                    alt="Album cover"
                     className="w-full h-full object-contain rounded-lg max-h-[80vh]"
                   />
                 </motion.div>

@@ -4,19 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#000000" />
-    <title>FLAC Meta Injector | Lossless Audio Metadata Studio</title>
+    <title>FLAC Meta Injector | Tags and cover art for your music</title>
     <meta
       name="description"
-      content="Scan FLAC, MP3, WAV, and AIFF libraries, resolve canonical metadata across six music databases, embed 3000px cover artwork, and encode WAV masters to lossless FLAC."
+      content="Find FLAC, MP3, WAV and AIFF files with missing tags, look them up in music databases, and add tags and cover art without re-encoding the audio."
     />
     <meta property="og:type" content="website" />
     <meta
       property="og:title"
-      content="FLAC Meta Injector | Lossless Audio Metadata Studio"
+      content="FLAC Meta Injector | Tags and cover art for your music"
     />
     <meta
       property="og:description"
-      content="Acoustic fingerprinting, six provider metadata resolution, 3000px artwork embedding, and bit exact FLAC conversion for local audio archives."
+      content="Add missing tags and cover art to FLAC and MP3 files, and convert WAV and AIFF to FLAC."
     />
     <meta
       property="og:image"
@@ -25,11 +25,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="FLAC Meta Injector | Lossless Audio Metadata Studio"
+      content="FLAC Meta Injector | Tags and cover art for your music"
     />
     <meta
       name="twitter:description"
-      content="Scan FLAC, MP3, WAV, and AIFF libraries, resolve canonical tags across six providers, and embed 3000px artwork without altering audio frames."
+      content="Add missing tags and cover art to FLAC and MP3 files, and convert WAV and AIFF to FLAC."
     />
     <link
       rel="icon"
@@ -49,34 +49,34 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Does FLAC Meta Injector reencode my existing FLAC or MP3 audio streams?",
+            "name": "Does it re-encode my FLAC or MP3 files?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Never. For FLAC and MP3 files, tags and embedded artwork are written directly into Vorbis comment headers or ID3v2.4 frames while audio frames remain completely untouched."
+              "text": "No. For FLAC and MP3 files it only writes tags and cover art. The audio data stays the same."
             }
           },
           {
             "@type": "Question",
-            "name": "Do I need paid API keys to start tagging my library?",
+            "name": "Do I need API keys?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Apple iTunes, Deezer, MusicBrainz, and Songlink work without API keys. Optional Spotify, Discogs, and AcoustID keys can be added inside Settings for expanded catalog coverage."
+              "text": "No. Apple iTunes, Deezer and MusicBrainz work without a key. Add Spotify, Discogs, AcoustID or Songlink keys in Settings to search those too."
             }
           },
           {
             "@type": "Question",
-            "name": "How does dry run mode protect my music archive?",
+            "name": "What does a dry run do?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Dry run mode runs the full acoustic fingerprint and six provider lookup, calculates confidence scores, and shows the exact proposed metadata diff while modifying zero bytes on disk."
+              "text": "It looks up and scores every track and shows the tags it found, but writes nothing. Dry run is off by default, so turn it on before you start."
             }
           },
           {
             "@type": "Question",
-            "name": "Will multi artist splitting break bands like Earth, Wind & Fire or AC/DC?",
+            "name": "Will it split band names like AC/DC?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. The artist splitter checks a 36 band protection list before separating featured collaborators, keeping compound names such as Earth, Wind & Fire, Tyler, The Creator, AC/DC, and Simon & Garfunkel intact."
+              "text": "Not the ones it knows. Before it splits artists on commas, slashes or ampersands, it checks a list of 38 names such as Earth, Wind & Fire, AC/DC and Simon & Garfunkel."
             }
           }
         ]

@@ -12,10 +12,9 @@ import {
   CheckSquare,
   Disc,
   Eye,
-  Image as ImageIcon,
   MagnifyingGlass,
-  Sparkle,
   Square,
+  Tag,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
@@ -90,8 +89,8 @@ const TrackRow = React.memo(function TrackRow({
       <td className="py-3 px-3 max-w-xs">
         <div className="body-5 text-[#F5F5F7] truncate">{title}</div>
         <div className="caption-5 text-[#A1A1A6] truncate tabular-nums">
-          {artist} · {mins}:{secs.toString().padStart(2, "0")} ·{" "}
-          <span className="font-mono text-[#6E6E73]">{item.filename}</span>
+          {artist}, {mins}:{secs.toString().padStart(2, "0")}
+          <span className="ml-2 font-mono text-[#6E6E73]">{item.filename}</span>
         </div>
       </td>
 
@@ -108,8 +107,7 @@ const TrackRow = React.memo(function TrackRow({
       <td className="py-3 px-3 text-center tabular-nums whitespace-nowrap">
         {item.has_cover_art && item.cover_art_info ? (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30 caption-4">
-            <ImageIcon size={12} weight="fill" />
-            <span>
+                        <span>
               {item.cover_art_info.width}×{item.cover_art_info.height}
             </span>
           </span>
@@ -136,21 +134,11 @@ const TrackRow = React.memo(function TrackRow({
 
       <td className="py-3 px-3">
         {item.missing_fields.length > 0 ? (
-          <div className="flex flex-wrap gap-1 max-w-xs">
-            {item.missing_fields.slice(0, 3).map((f) => (
-              <span
-                key={f}
-                className="px-2 py-0.5 rounded-md bg-[#272727] text-[#A1A1A6] caption-5 border border-white/10"
-              >
-                {f}
-              </span>
-            ))}
-            {item.missing_fields.length > 3 && (
-              <span className="px-2 py-0.5 rounded-md bg-[#181818] text-[#6E6E73] caption-5 tabular-nums border border-white/10">
-                +{item.missing_fields.length - 3}
-              </span>
-            )}
-          </div>
+          <span className="block xl:min-w-36 max-w-xs caption-5 text-[#A1A1A6]">
+            {item.missing_fields.slice(0, 3).join(", ")}
+            {item.missing_fields.length > 3 &&
+              ` and ${item.missing_fields.length - 3} more`}
+          </span>
         ) : (
           <span className="caption-5 text-[#6E6E73]">—</span>
         )}
@@ -185,7 +173,7 @@ const TrackRow = React.memo(function TrackRow({
               aria-label={`Inject metadata for ${title}`}
               className="apple-btn-primary w-8 h-8 p-0 rounded-lg"
             >
-              <Sparkle size={14} weight="fill" />
+              <Tag size={14} weight="fill" />
             </button>
           )}
         </div>
@@ -339,7 +327,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
   return (
     <div className="flex flex-col h-full gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-2xl bg-[#1F1F1F] border border-white/10 shrink-0">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 grow basis-full sm:basis-0 min-w-0">
           <div className="relative w-full sm:w-64">
             <MagnifyingGlass
               size={14}
@@ -417,18 +405,16 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onConvertBatch(selectedWavItems)}
-                  className="apple-btn-secondary rounded-lg button-xsm gap-2 text-[#FF9F0A] tabular-nums"
+                  className="apple-btn-secondary rounded-lg button-xsm text-[#FF9F0A] tabular-nums"
                 >
-                  <Disc size={14} weight="fill" />
-                  <span>Encode WAV ({selectedWavItems.length})</span>
+                  <span>Convert to FLAC ({selectedWavItems.length})</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => onInjectBatch(selectedItems)}
-                className="apple-btn-primary rounded-lg button-xsm gap-2 tabular-nums"
+                className="apple-btn-primary rounded-lg button-xsm tabular-nums"
               >
-                <Sparkle size={14} weight="fill" />
                 <span>Inject selected ({selectedItems.length})</span>
               </button>
             </>
@@ -439,10 +425,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 onClick={() =>
                   onInjectBatch(items.filter((i) => i.is_incomplete))
                 }
-                className="apple-btn-primary rounded-lg button-xsm gap-2 tabular-nums"
+                className="apple-btn-primary rounded-lg button-xsm tabular-nums"
               >
-                <Sparkle size={14} weight="fill" />
-                <span>Tag incomplete ({incompleteCount})</span>
+                <span>Inject incomplete ({incompleteCount})</span>
               </button>
             )
           )}
@@ -532,19 +517,11 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 <tr>
                   <td colSpan={8} className="py-16 px-4 text-center">
                     <div className="max-w-sm mx-auto flex flex-col items-center">
-                      <div className="w-12 h-12 rounded-2xl bg-[#272727] border border-white/10 flex items-center justify-center mb-4">
-                        <MagnifyingGlass
-                          size={22}
-                          weight="regular"
-                          className="text-[#A1A1A6]"
-                        />
-                      </div>
                       <div className="title-3 text-[#F5F5F7]">
                         No matching tracks
                       </div>
                       <p className="body-6 text-[#A1A1A6] mt-1">
-                        Adjust your search query, format selector, or incomplete
-                        filter to view tracks in this library.
+                        Change the search or reset the filters.
                       </p>
                       <button
                         type="button"

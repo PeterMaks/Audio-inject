@@ -1,20 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  FloppyDisk,
-  Key,
-  Sliders,
   Eye,
   EyeSlash,
   CheckCircle,
   WarningCircle,
-  ShieldCheck,
 } from "@phosphor-icons/react";
 import { getSettings, isTauriEnvironment, saveSettings } from "../lib/tauriClient";
 import { EnvSettings } from "../types/injector";
-
-interface SettingsModalProps {
-  onSaved?: () => void;
-}
 
 interface NumericDrafts {
   COVER_ART_MIN_RESOLUTION: string;
@@ -23,7 +15,7 @@ interface NumericDrafts {
   REQUEST_TIMEOUT: string;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
+export const SettingsModal: React.FC = () => {
   const [settings, setSettings] = useState<EnvSettings>({
     ACOUSTID_API_KEY: "",
     SPOTIFY_CLIENT_ID: "",
@@ -79,7 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
 
     if (!settings.MUSICBRAINZ_USER_AGENT.trim()) {
       errors.MUSICBRAINZ_USER_AGENT =
-        "Provide a non empty MusicBrainz user agent identifier.";
+        "Enter a user agent. MusicBrainz requires one.";
     }
 
     const artRes = Number(numericDrafts.COVER_ART_MIN_RESOLUTION);
@@ -91,7 +83,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
       artRes > 6000
     ) {
       errors.COVER_ART_MIN_RESOLUTION =
-        "Enter a whole pixel resolution between 200 and 6000.";
+        "Enter a whole number between 200 and 6000.";
     }
 
     const confidence = Number(numericDrafts.CONFIDENCE_THRESHOLD);
@@ -102,7 +94,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
       confidence > 0.95
     ) {
       errors.CONFIDENCE_THRESHOLD =
-        "Enter a match confidence value between 0.40 and 0.95.";
+        "Enter a number between 0.40 and 0.95.";
     }
 
     const rateLimit = Number(numericDrafts.RATE_LIMIT_DELAY);
@@ -181,7 +173,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
         REQUEST_TIMEOUT: String(updated.REQUEST_TIMEOUT),
       });
       setSaveStatus("saved");
-      onSaved?.();
     } catch (e) {
       console.error("Failed to save settings:", e);
       setSaveStatus("error");
@@ -257,12 +248,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
     <div className="flex flex-col h-full gap-4 overflow-y-auto pr-1 max-w-2xl">
       <section className="rounded-2xl apple-surface p-4 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Key size={18} className="text-[#0A84FF] shrink-0" />
-            <h2 className="title-4 text-[#F5F5F7]">
-              Streaming and acoustic credentials
-            </h2>
-          </div>
+          <h2 className="title-4 text-[#F5F5F7]">API keys</h2>
           <button
             type="button"
             onClick={() => setShowSecrets(!showSecrets)}
@@ -295,7 +281,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
             <input
               id="settings-acoustid"
               type={showSecrets ? "text" : "password"}
-              placeholder="Required for Chromaprint waveform lookup"
+              placeholder="Needed to identify tracks by sound"
               value={settings.ACOUSTID_API_KEY}
               onChange={(e) =>
                 updateSecretField("ACOUSTID_API_KEY", e.target.value)
@@ -314,7 +300,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
             <input
               id="settings-spotify-id"
               type="text"
-              placeholder="Optional fallback to Apple Music and Deezer"
+              placeholder="Optional"
               value={settings.SPOTIFY_CLIENT_ID}
               onChange={(e) =>
                 updateTextField("SPOTIFY_CLIENT_ID", e.target.value)
@@ -333,7 +319,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
             <input
               id="settings-spotify-secret"
               type={showSecrets ? "text" : "password"}
-              placeholder="Optional Spotify secret"
+              placeholder="Optional"
               value={settings.SPOTIFY_CLIENT_SECRET}
               onChange={(e) =>
                 updateSecretField("SPOTIFY_CLIENT_SECRET", e.target.value)
@@ -352,7 +338,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
             <input
               id="settings-discogs"
               type={showSecrets ? "text" : "password"}
-              placeholder="Optional Discogs personal token"
+              placeholder="Optional"
               value={settings.DISCOGS_TOKEN || ""}
               onChange={(e) => updateSecretField("DISCOGS_TOKEN", e.target.value)}
               className={`sm:col-span-2 ${getInputClass(false, true)}`}
@@ -369,7 +355,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
             <input
               id="settings-songlink"
               type={showSecrets ? "text" : "password"}
-              placeholder="Optional Songlink or Odesli API key"
+              placeholder="Optional, from Songlink or Odesli"
               value={settings.SONGLINK_API_KEY || ""}
               onChange={(e) =>
                 updateSecretField("SONGLINK_API_KEY", e.target.value)
@@ -381,12 +367,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
       </section>
 
       <section className="rounded-2xl apple-surface p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <Sliders size={18} className="text-[#0A84FF] shrink-0" />
-          <h2 className="title-4 text-[#F5F5F7]">
-            Engine and network parameters
-          </h2>
-        </div>
+        <h2 className="title-4 text-[#F5F5F7]">Matching and network</h2>
 
         <div className="h-px bg-white/[0.08]" />
 
@@ -584,7 +565,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
                 className="text-[#FF453A] shrink-0"
               />
               <span className="caption-4 text-[#FF453A]">
-                Resolve highlighted fields before saving.
+                Fix the highlighted fields to save.
               </span>
             </>
           ) : saveStatus === "error" ? (
@@ -606,16 +587,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
                 className="text-[#30D158] shrink-0"
               />
               <span className="caption-4 text-[#30D158]">
-                Settings saved to disk.
+                Settings saved.
               </span>
             </>
           ) : (
-            <>
-              <ShieldCheck size={16} className="text-[#A1A1A6] shrink-0" />
-              <span className="caption-4 text-[#A1A1A6]">
-                Credentials are stored locally on this machine.
-              </span>
-            </>
+            <span className="caption-4 text-[#A1A1A6]">
+              Keys are stored on this computer.
+            </span>
           )}
         </div>
 
@@ -623,10 +601,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onSaved }) => {
           type="button"
           onClick={handleSave}
           disabled={loading || saving || hasValidationErrors}
-          className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2 shrink-0"
+          className="apple-btn-primary rounded-xl button-sm px-4 py-2 shrink-0"
         >
-          <FloppyDisk size={16} weight="bold" />
-          <span>{saving ? "Saving…" : "Save settings"}</span>
+          <span>{saving ? "Saving" : "Save settings"}</span>
         </button>
       </section>
     </div>

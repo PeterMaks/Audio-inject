@@ -37,7 +37,7 @@
   --semantic-red: #FF453A;
 
   /* Motion */
-  --ease-decel: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-decel: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @layer base {
@@ -298,13 +298,6 @@
     letter-spacing: 0.015em;
   }
 
-  .hero-gradient-text {
-    background-image: linear-gradient(to right, #FFFFFF, #9B9B9B);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
   /* Surfaces */
   .apple-chrome {
     background-color: var(--chrome-surface);
@@ -322,26 +315,14 @@
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
   }
 
-  .glass-panel,
   .apple-surface {
     background-color: var(--bg-elevated);
     border: 1px solid var(--border-subtle);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
 
-  .surface-elevated,
   .apple-surface-subtle {
     background-color: var(--bg-base);
     border: 1px solid var(--border-subtle);
-    transition:
-      background-color 300ms var(--ease-decel),
-      border-color 300ms var(--ease-decel);
-  }
-
-  .surface-elevated:hover,
-  .apple-surface-subtle-hover:hover {
-    background-color: var(--bg-control);
-    border-color: var(--border-default);
   }
 
   /* Buttons; layered so Tailwind utilities override padding and text color. */
@@ -355,9 +336,9 @@
     border: 1px solid transparent;
     cursor: pointer;
     transition:
-      background-color 300ms var(--ease-decel),
-      opacity 300ms var(--ease-decel),
-      transform 200ms var(--ease-decel);
+      background-color 150ms var(--ease-decel),
+      opacity 150ms var(--ease-decel),
+      transform 150ms var(--ease-decel);
   }
 
   .apple-btn-primary:hover:not(:disabled) {
@@ -366,7 +347,7 @@
 
   .apple-btn-primary:active:not(:disabled) {
     background-color: var(--accent-pressed);
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
 
   .apple-btn-primary:focus-visible {
@@ -391,10 +372,10 @@
     border: 1px solid var(--border-default);
     cursor: pointer;
     transition:
-      background-color 300ms var(--ease-decel),
-      border-color 300ms var(--ease-decel),
-      color 300ms var(--ease-decel),
-      transform 200ms var(--ease-decel);
+      background-color 150ms var(--ease-decel),
+      border-color 150ms var(--ease-decel),
+      color 150ms var(--ease-decel),
+      transform 150ms var(--ease-decel);
   }
 
   .apple-btn-secondary:hover:not(:disabled) {
@@ -403,7 +384,7 @@
   }
 
   .apple-btn-secondary:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
 
   .apple-btn-secondary:focus-visible {
@@ -428,9 +409,9 @@
     border: 1px solid transparent;
     cursor: pointer;
     transition:
-      background-color 300ms var(--ease-decel),
-      color 300ms var(--ease-decel),
-      transform 200ms var(--ease-decel);
+      background-color 150ms var(--ease-decel),
+      color 150ms var(--ease-decel),
+      transform 150ms var(--ease-decel);
   }
 
   .apple-btn-ghost:hover:not(:disabled) {
@@ -439,7 +420,7 @@
   }
 
   .apple-btn-ghost:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
 
   .apple-btn-ghost:focus-visible {
@@ -447,21 +428,6 @@
     box-shadow:
       0 0 0 2px var(--bg-canvas),
       0 0 0 4px var(--accent-primary);
-  }
-
-  .traffic-light-close {
-    background-color: #FF5F57;
-    border: 1px solid rgba(0, 0, 0, 0.2);
-  }
-
-  .traffic-light-minimize {
-    background-color: #FEBC2E;
-    border: 1px solid rgba(0, 0, 0, 0.2);
-  }
-
-  .traffic-light-maximize {
-    background-color: #28C840;
-    border: 1px solid rgba(0, 0, 0, 0.2);
   }
 
   /* Switch */
@@ -478,8 +444,8 @@
     justify-content: flex-start;
     overflow: hidden;
     transition:
-      background-color 300ms var(--ease-decel),
-      border-color 300ms var(--ease-decel);
+      background-color 150ms var(--ease-decel),
+      border-color 150ms var(--ease-decel);
     cursor: pointer;
     flex-shrink: 0;
   }
@@ -504,7 +470,7 @@
     background-color: #FFFFFF;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
     transform: translateX(0);
-    transition: transform 300ms var(--ease-decel);
+    transition: transform 150ms var(--ease-decel);
   }
 
   [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
@@ -536,7 +502,7 @@
     border: 1px solid var(--border-default);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     transition-property: top, left, width, height;
-    transition-duration: 300ms;
+    transition-duration: 200ms;
     transition-timing-function: var(--ease-decel);
   }
 
@@ -550,7 +516,7 @@
     color: var(--text-secondary);
     border-radius: 8px;
     cursor: pointer;
-    transition: color 300ms var(--ease-decel);
+    transition: color 150ms var(--ease-decel);
     user-select: none;
   }
 
@@ -588,11 +554,7 @@
     border: 1px solid rgba(0, 0, 0, 0.15);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
     cursor: pointer;
-    transition: transform 200ms var(--ease-decel);
-  }
-
-  input[type="range"].apple-slider::-webkit-slider-thumb:hover {
-    transform: scale(1.08);
+    transition: transform 150ms var(--ease-decel);
   }
 
   input[type="range"].apple-slider::-webkit-slider-thumb:active {
@@ -621,7 +583,7 @@
     background-color: var(--accent-primary);
     color: #FFFFFF;
     transform: translateY(-200%);
-    transition: transform 300ms var(--ease-decel);
+    transition: transform 150ms var(--ease-decel);
   }
 
   .skip-link:focus {

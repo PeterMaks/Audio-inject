@@ -2,19 +2,11 @@ import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import {
-  Sparkle,
-  Cpu,
-  Database,
-  MusicNote,
-  Sliders,
   CheckCircle,
   Clock,
-  Disc,
-  ShareNetwork,
   CaretDown,
   CaretUp,
   WarningCircle,
-  Waveform,
 } from "@phosphor-icons/react";
 import { getUploadDownloadUrl } from "../lib/tauriClient";
 import { InjectItemResult, ProgressEvent, ScanItem } from "../types/injector";
@@ -104,12 +96,12 @@ export const InjectView: React.FC<InjectViewProps> = ({
   const activeNodeIndex = getStageNodeIndex(currentProgress?.stage);
 
   const pipelineNodes = [
-    { title: "Chromaprint", sub: "Acoustic ID", icon: Cpu },
-    { title: "MusicBrainz", sub: "ISRC and MBID", icon: Database },
-    { title: "Apple Music", sub: "3000px master", icon: MusicNote },
-    { title: "Deezer", sub: "BPM and advisory", icon: Sliders },
-    { title: "Spotify", sub: "Genres and release", icon: Disc },
-    { title: "Songlink", sub: "Cross platform", icon: ShareNetwork },
+    { title: "Chromaprint", sub: "Audio fingerprint" },
+    { title: "MusicBrainz", sub: "ISRC and MBID" },
+    { title: "Apple Music", sub: "3000px cover" },
+    { title: "Deezer", sub: "BPM and explicit flag" },
+    { title: "Spotify", sub: "Genres and release" },
+    { title: "Songlink", sub: "Links between services" },
   ];
 
   const targetItems = onlyIncomplete
@@ -120,10 +112,6 @@ export const InjectView: React.FC<InjectViewProps> = ({
     0,
     Math.min(1, (currentProgress?.percent || 0) / 100)
   );
-
-  const formattedStage = currentProgress?.stage
-    ? currentProgress.stage.replace(/_/g, " ")
-    : "Resolving";
 
   const handleExecute = () => {
     onStartInject({
@@ -138,25 +126,25 @@ export const InjectView: React.FC<InjectViewProps> = ({
   const toggleRows = [
     {
       label: "Incomplete tracks only",
-      description: "Skip tracks already fully tagged with verified artwork",
+      description: "Skip tracks that already have every tag and cover art",
       checked: onlyIncomplete,
       onChange: setOnlyIncomplete,
     },
     {
-      label: "Dry run simulation",
-      description: "Preview resolved tags without modifying files on disk",
+      label: "Dry run",
+      description: "Show the tags without changing any file",
       checked: dryRun,
       onChange: setDryRun,
     },
     {
-      label: "Overwrite existing metadata",
-      description: "Replace populated tags with canonical provider values",
+      label: "Overwrite existing tags",
+      description: "Replace tags that are already filled in",
       checked: overwrite,
       onChange: setOverwrite,
     },
     {
-      label: "Auto encode WAV masters",
-      description: "Convert uncompressed WAV tracks to FLAC before tagging",
+      label: "Convert WAV first",
+      description: "Convert WAV tracks to FLAC before tagging",
       checked: convertWav,
       onChange: setConvertWav,
     },
@@ -165,45 +153,17 @@ export const InjectView: React.FC<InjectViewProps> = ({
   return (
     <div className="flex flex-col h-full gap-4 overflow-y-auto pr-1">
       <section className="rounded-2xl apple-surface p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="title-4 text-[#F5F5F7]">
-              Resolution waterfall signal chain
-            </h2>
-            <p className="caption-5 text-[#A1A1A6] mt-0.5">
-              Six synchronized metadata and artwork providers executed in sequence
-            </p>
-          </div>
-          <span
-            className={`inline-flex items-center gap-2 caption-4 tabular-nums px-3 py-1 rounded-full border ${
-              isInjecting
-                ? "bg-[#0A84FF]/15 text-[#0A84FF] border-[#0A84FF]/35"
-                : "bg-[#272727] text-[#A1A1A6] border-white/[0.08]"
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isInjecting ? "bg-[#0A84FF]" : "bg-[#6E6E73]"
-              }`}
-            />
-            <span className="capitalize">
-              {isInjecting
-                ? `Active · ${formattedStage}`
-                : "Idle · 6 providers armed"}
-            </span>
-          </span>
-        </div>
+        <h2 className="title-4 text-[#F5F5F7]">Lookup order</h2>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           {pipelineNodes.map((node, idx) => {
-            const Icon = node.icon;
             const isCompleted = isInjecting && activeNodeIndex > idx;
             const isActive = isInjecting && activeNodeIndex === idx;
 
             return (
               <div
                 key={node.title}
-                className={`p-3 rounded-lg border transition-colors duration-300 flex flex-col items-center text-center gap-2 ${
+                className={`p-3 rounded-lg border transition-colors flex flex-col items-center text-center gap-1 ${
                   isActive
                     ? "bg-[#0A84FF]/15 border-[#0A84FF]"
                     : isCompleted
@@ -211,32 +171,23 @@ export const InjectView: React.FC<InjectViewProps> = ({
                       : "apple-surface-subtle"
                 }`}
               >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-300 ${
-                    isActive
-                      ? "bg-[#0A84FF] text-white"
-                      : isCompleted
-                        ? "bg-[#30D158]/20 text-[#30D158]"
-                        : "bg-[#272727] text-[#A1A1A6]"
-                  }`}
-                >
-                  <Icon size={16} weight={isActive || isCompleted ? "fill" : "regular"} />
-                </div>
                 <div className="space-y-0.5">
                   <div className="caption-3 text-[#F5F5F7]">{node.title}</div>
                   <div className="caption-5 text-[#A1A1A6]">{node.sub}</div>
                 </div>
+                {isInjecting && (
                 <span
                   className={`caption-5 ${
                     isActive
                       ? "text-[#0A84FF]"
                       : isCompleted
                         ? "text-[#30D158]"
-                        : "text-[#6E6E73]"
+                        : ""
                   }`}
                 >
-                  {isActive ? "Active" : isCompleted ? "Verified" : "Idle"}
+                  {isActive ? "Active" : isCompleted ? "Done" : "\u00a0"}
                 </span>
+                )}
               </div>
             );
           })}
@@ -244,18 +195,13 @@ export const InjectView: React.FC<InjectViewProps> = ({
       </section>
 
       {items.length === 0 && (
-        <section className="rounded-2xl apple-surface p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#181818] border border-white/[0.08] flex items-center justify-center text-[#0A84FF] shrink-0">
-            <Waveform size={24} />
-          </div>
+        <section className="rounded-2xl apple-surface p-6">
           <div className="space-y-1">
             <h3 className="title-3 text-[#F5F5F7]">
-              No tracks queued for metadata resolution
+              No tracks loaded
             </h3>
             <p className="body-6 text-[#A1A1A6]">
-              Scan a folder or import audio files in the Library view to run
-              Chromaprint acoustic fingerprinting, canonical tag matching, and
-              3000px master artwork embedding.
+              Scan a folder or add files in Library first.
             </p>
           </div>
         </section>
@@ -266,10 +212,10 @@ export const InjectView: React.FC<InjectViewProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="title-4 text-[#F5F5F7]">
-                Match confidence threshold
+                Match confidence
               </h3>
               <p className="caption-5 text-[#A1A1A6] mt-0.5">
-                Minimum RapidFuzz and duration similarity required to write tags
+                Tracks that score lower are skipped
               </p>
             </div>
             <span className="caption-3 tabular-nums text-[#0A84FF] bg-[#0A84FF]/15 px-3 py-1 rounded-lg border border-[#0A84FF]/30 shrink-0">
@@ -318,13 +264,13 @@ export const InjectView: React.FC<InjectViewProps> = ({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
             className="rounded-2xl apple-surface p-4 space-y-3 border border-[#0A84FF]/40"
           >
             <div className="flex items-center justify-between gap-4 tabular-nums">
               <span className="body-5 text-[#F5F5F7] truncate">
                 {currentProgress?.message ||
-                  "Resolving metadata across providers…"}
+                  "Looking up tracks"}
               </span>
               <span className="caption-3 text-[#0A84FF] shrink-0">
                 {(currentProgress?.percent || 0).toFixed(0)}%
@@ -354,14 +300,13 @@ export const InjectView: React.FC<InjectViewProps> = ({
           type="button"
           onClick={handleExecute}
           disabled={isInjecting || targetItems.length === 0}
-          className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2 shrink-0"
+          className="apple-btn-primary rounded-xl button-sm px-4 py-2 shrink-0"
         >
-          <Sparkle size={16} weight="bold" />
           <span>
             {isInjecting
-              ? "Running waterfall…"
+              ? "Working"
               : dryRun
-                ? `Run dry simulation (${targetItems.length})`
+                ? `Start dry run (${targetItems.length})`
                 : `Inject metadata (${targetItems.length})`}
           </span>
         </button>
@@ -370,7 +315,7 @@ export const InjectView: React.FC<InjectViewProps> = ({
       {lastResults.length > 0 && (
         <section className="space-y-3">
           <h3 className="title-4 text-[#F5F5F7] tabular-nums px-1">
-            Verification log ({lastResults.length})
+            Results ({lastResults.length})
           </h3>
           <div className="space-y-2">
             {lastResults.map((res, i) => {
@@ -418,7 +363,7 @@ export const InjectView: React.FC<InjectViewProps> = ({
                           {meta ? `${meta.artist} · ${meta.title}` : res.file}
                         </div>
                         <div className="caption-5 text-[#A1A1A6] truncate tabular-nums mt-0.5">
-                          {meta?.album || res.reason || res.error || "Verified"}
+                          {meta?.album || res.reason || res.error || "No album"}
                           {meta?.isrc ? ` · ISRC ${meta.isrc}` : ""}
                           {meta?.bpm ? ` · ${meta.bpm} BPM` : ""}
                         </div>
@@ -487,11 +432,7 @@ export const InjectView: React.FC<InjectViewProps> = ({
                         initial={{ opacity: 0, y: -6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
-                        transition={{
-                          type: "spring",
-                          duration: 0.3,
-                          bounce: 0,
-                        }}
+                        transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                       >
                         <div className="pt-3 space-y-3">
                           <div className="h-px bg-white/[0.08]" />

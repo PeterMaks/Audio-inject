@@ -2,12 +2,9 @@ import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import {
-  Disc,
-  FolderOpen,
   CheckCircle,
   WarningCircle,
   Clock,
-  Waveform,
   ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { ConvertItemResult, ProgressEvent, ScanItem } from "../types/injector";
@@ -77,20 +74,20 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
 
   const toggleRows = [
     {
-      label: "Auto tag after encoding",
-      desc: "Immediately run the provider waterfall on newly encoded FLAC files",
+      label: "Tag after converting",
+      desc: "Look up and write tags on the new FLAC files",
       checked: injectAfter,
       setChecked: setInjectAfter,
     },
     {
-      label: "Remove source WAV after check",
-      desc: "Delete original uncompressed WAV only after FLAC integrity verification",
+      label: "Delete the source file",
+      desc: "Deletes the original once the new FLAC opens correctly",
       checked: deleteOriginal,
       setChecked: setDeleteOriginal,
     },
     {
-      label: "Dry run simulation",
-      desc: "Preview target FLAC paths without encoding audio",
+      label: "Dry run",
+      desc: "Show the output paths without converting",
       checked: dryRun,
       setChecked: setDryRun,
     },
@@ -99,18 +96,13 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
   return (
     <div className="flex flex-col h-full gap-4 overflow-y-auto pr-1">
       {wavFiles.length === 0 && (
-        <section className="rounded-2xl apple-surface p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#181818] border border-white/[0.08] flex items-center justify-center text-[#0A84FF] shrink-0">
-            <Waveform size={24} />
-          </div>
+        <section className="rounded-2xl apple-surface p-6">
           <div className="space-y-1">
             <h3 className="title-3 text-[#F5F5F7]">
-              No uncompressed masters queued
+              No WAV or AIFF files loaded
             </h3>
             <p className="body-6 text-[#A1A1A6]">
-              Uncompressed WAV or AIFF files appear here once scanned in the
-              Library view. Every FLAC compression level preserves bit exact PCM
-              audio.
+              Scan a folder or add files in Library first.
             </p>
           </div>
         </section>
@@ -120,11 +112,9 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
         <section className="rounded-2xl apple-surface p-4 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="title-4 text-[#F5F5F7]">
-                FLAC lossless compression
-              </h2>
+              <h2 className="title-4 text-[#F5F5F7]">Compression level</h2>
               <p className="caption-5 text-[#A1A1A6] mt-0.5">
-                All levels preserve 100% bit exact PCM audio
+                Every level is lossless. Higher levels make smaller files.
               </p>
             </div>
             <span className="caption-3 tabular-nums text-[#0A84FF] bg-[#0A84FF]/15 px-3 py-1 rounded-lg border border-[#0A84FF]/30 shrink-0">
@@ -156,10 +146,7 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
         <section className="rounded-2xl apple-surface p-4 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="title-4 text-[#F5F5F7]">Output destination</h2>
-              <p className="caption-5 text-[#A1A1A6] mt-0.5">
-                Choose where encoded lossless masters are written
-              </p>
+              <h2 className="title-4 text-[#F5F5F7]">Output folder</h2>
             </div>
             {outputDir && (
               <button
@@ -183,9 +170,8 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
             <button
               type="button"
               onClick={handleSelectOutputFolder}
-              className="apple-btn-secondary rounded-xl button-xsm gap-2 shrink-0"
+              className="apple-btn-secondary rounded-xl button-xsm shrink-0"
             >
-              <FolderOpen size={16} className="text-[#0A84FF]" />
               <span>Choose folder</span>
             </button>
           </div>
@@ -227,13 +213,13 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
             className="rounded-2xl apple-surface p-4 space-y-3 border border-[#0A84FF]/40"
           >
             <div className="flex items-center justify-between gap-4 tabular-nums">
               <span className="body-5 text-[#F5F5F7] truncate">
                 {currentProgress?.message ||
-                  "Encoding audio files to lossless FLAC…"}
+                  "Converting"}
               </span>
               <span className="caption-3 text-[#0A84FF] shrink-0">
                 {(currentProgress?.percent || 0).toFixed(0)}%
@@ -254,22 +240,21 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
       <section className="rounded-2xl apple-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="body-6 text-[#A1A1A6] tabular-nums">
           <span className="body-4 text-[#F5F5F7]">{wavFiles.length}</span>{" "}
-          uncompressed {wavFiles.length === 1 ? "master" : "masters"} queued
+          {wavFiles.length === 1 ? "file" : "files"} to convert
         </div>
 
         <button
           type="button"
           onClick={handleConvert}
           disabled={isConverting || wavFiles.length === 0}
-          className="apple-btn-primary rounded-xl button-sm gap-2 px-4 py-2 shrink-0"
+          className="apple-btn-primary rounded-xl button-sm px-4 py-2 shrink-0"
         >
-          <Disc size={16} weight="bold" />
           <span>
             {isConverting
-              ? "Encoding…"
+              ? "Converting"
               : dryRun
-                ? `Simulate encoding (${wavFiles.length})`
-                : `Encode to lossless FLAC (${wavFiles.length})`}
+                ? `Start dry run (${wavFiles.length})`
+                : `Convert to FLAC (${wavFiles.length})`}
           </span>
         </button>
       </section>
@@ -277,7 +262,7 @@ export const ConvertView: React.FC<ConvertViewProps> = ({
       {lastResults.length > 0 && (
         <section className="space-y-3">
           <h3 className="title-4 text-[#F5F5F7] tabular-nums px-1">
-            Conversion log ({lastResults.length})
+            Results ({lastResults.length})
           </h3>
           <div className="space-y-2">
             {lastResults.map((res, i) => {

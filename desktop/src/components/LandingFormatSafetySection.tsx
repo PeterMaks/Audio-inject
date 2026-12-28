@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ShieldCheck, Terminal } from "@phosphor-icons/react";
 import {
   FORMAT_MATRIX,
   FormatCategory,
@@ -16,10 +15,9 @@ const FORMAT_FILTERS: Array<{ id: FormatCategory; label: string }> = [
   { id: "uncompressed", label: "Uncompressed" },
 ];
 
-const SPRING_TAB = {
-  type: "spring" as const,
-  duration: 0.4,
-  bounce: 0,
+const TAB_TRANSITION = {
+  duration: 0.2,
+  ease: [0.23, 1, 0.32, 1] as [number, number, number, number],
 };
 
 const BASE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -38,27 +36,12 @@ export const LandingFormatSafetySection: React.FC = () => {
       aria-labelledby="formats-heading"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col gap-16 sm:gap-20">
-        <motion.div
-          initial={{ opacity: 0, y: 32 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.7, ease: BASE_EASE }}
-          className="flex flex-col gap-8"
-        >
+        <div className="flex flex-col gap-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-[680px]">
-              <p className="caption-3 text-[#0A84FF]">Format matrix</p>
-              <h2
-                id="formats-heading"
-                className="heading-3 text-[#F5F5F7] mt-2"
-              >
-                Container specification and lossless write rules
+              <h2 id="formats-heading" className="heading-3 text-[#F5F5F7]">
+                Supported formats
               </h2>
-              <p className="mt-3 body-3 text-[#A1A1A6]">
-                Every supported container follows strict tagging standards and
-                stream copy rules so audio samples are never needlessly decoded
-                or degraded.
-              </p>
             </div>
 
             <div
@@ -83,7 +66,7 @@ export const LandingFormatSafetySection: React.FC = () => {
                     {active && (
                       <motion.span
                         layoutId="format-filter-pill"
-                        transition={SPRING_TAB}
+                        transition={TAB_TRANSITION}
                         className="absolute inset-0 rounded-lg bg-[#272727] border border-white/15"
                         aria-hidden="true"
                       />
@@ -101,19 +84,19 @@ export const LandingFormatSafetySection: React.FC = () => {
                 <thead>
                   <tr className="bg-[#1F1F1F] border-b border-white/10">
                     <th className="py-3 px-4 caption-3 text-[#A1A1A6]">
-                      Container
+                      Format
                     </th>
                     <th className="py-3 px-4 caption-3 text-[#A1A1A6]">
-                      Tag standard
+                      Tags
                     </th>
                     <th className="py-3 px-4 caption-3 text-[#A1A1A6]">
-                      Artwork handling
+                      Cover art
                     </th>
                     <th className="py-3 px-4 caption-3 text-[#A1A1A6]">
-                      Stream write mode
+                      How it is written
                     </th>
                     <th className="py-3 px-4 caption-3 text-[#A1A1A6]">
-                      Mapped fields
+                      Fields
                     </th>
                   </tr>
                 </thead>
@@ -149,36 +132,26 @@ export const LandingFormatSafetySection: React.FC = () => {
               </table>
             </div>
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
+        <div
           id="safety"
-          initial={{ opacity: 0, y: 32 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.7, ease: BASE_EASE }}
           className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start scroll-mt-24"
         >
           <div className="lg:col-span-5 flex flex-col gap-4">
-            <div className="flex items-center gap-2 caption-3 text-[#0A84FF]">
-              <ShieldCheck size={16} weight="bold" className="shrink-0" />
-              <span>Library safety architecture</span>
-            </div>
             <h3 className="heading-3 text-[#F5F5F7]">
-              Verify every tag diff before touching a master file
+              Preview changes before writing
             </h3>
             <p className="body-3 text-[#A1A1A6]">
-              Pointing an automated tagger at an archival FLAC collection should
-              never be a leap of faith. Run any folder in dry run mode first to
-              inspect exact confidence scores and proposed tags, then commit
-              using FFmpeg stream copy so compressed and lossless audio frames
-              pass through untouched.
+              A dry run looks up every track and shows the tags it found without
+              changing any file. A normal run then writes the tags and cover
+              art, and leaves the audio data as it is.
             </p>
 
             <div
               className="mt-2 rounded-xl bg-[#181818] border border-white/10 p-1 inline-flex flex-wrap items-center gap-1 self-start"
               role="group"
-              aria-label="Compare dry run preview and live stream copy"
+              aria-label="Compare a dry run and a normal run"
             >
               <button
                 type="button"
@@ -193,12 +166,12 @@ export const LandingFormatSafetySection: React.FC = () => {
                 {safetyMode === "dry-run" && (
                   <motion.span
                     layoutId="safety-mode-pill"
-                    transition={SPRING_TAB}
+                    transition={TAB_TRANSITION}
                     className="absolute inset-0 rounded-lg bg-[#0A84FF]"
                     aria-hidden="true"
                   />
                 )}
-                <span className="relative z-10">Dry run preview</span>
+                <span className="relative z-10">Dry run</span>
               </button>
 
               <button
@@ -214,12 +187,12 @@ export const LandingFormatSafetySection: React.FC = () => {
                 {safetyMode === "live-write" && (
                   <motion.span
                     layoutId="safety-mode-pill"
-                    transition={SPRING_TAB}
+                    transition={TAB_TRANSITION}
                     className="absolute inset-0 rounded-lg bg-[#0A84FF]"
                     aria-hidden="true"
                   />
                 )}
-                <span className="relative z-10">Live stream copy</span>
+                <span className="relative z-10">Normal run</span>
               </button>
             </div>
           </div>
@@ -228,10 +201,10 @@ export const LandingFormatSafetySection: React.FC = () => {
             <AnimatePresence mode="wait">
               <motion.div
                 key={safetyMode}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.35, ease: BASE_EASE }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.12, ease: BASE_EASE }}
                 className="flex flex-col gap-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -254,11 +227,7 @@ export const LandingFormatSafetySection: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-[#000000] border border-white/10 p-4 flex items-start gap-3 overflow-x-auto">
-                  <Terminal
-                    size={16}
-                    className="text-[#6E6E73] mt-0.5 shrink-0"
-                  />
+                <div className="rounded-lg bg-[#000000] border border-white/10 p-4 overflow-x-auto">
                   <code className="caption-4 font-mono text-[#F5F5F7] break-words">
                     {writePlan.commandPreview}
                   </code>
@@ -280,7 +249,7 @@ export const LandingFormatSafetySection: React.FC = () => {
               </motion.div>
             </AnimatePresence>
           </div>
-        </motion.div>
+        </div>
       </div>
     </section>
   );

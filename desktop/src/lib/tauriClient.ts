@@ -275,14 +275,6 @@ export const getUploadDownloadUrl = (filePath: string): string | null =>
     ? `/api/download?path=${encodeURIComponent(filePath)}`
     : null;
 
-const runWindowCommand = async (command: string): Promise<void> => {
-  if (isTauriEnvironment()) await invoke(command);
-};
-
-export const minimizeWindow = () => runWindowCommand("minimize_window");
-export const maximizeWindow = () => runWindowCommand("maximize_window");
-export const closeWindow = () => runWindowCommand("close_window");
-
 /** The desktop webview handles file drops itself, so the page gets paths instead of File objects. */
 export const onNativeFileDrop = async (handlers: {
   onHover: (isOver: boolean) => void;

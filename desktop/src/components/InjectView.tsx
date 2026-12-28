@@ -16,6 +16,7 @@ import {
   WarningCircle,
   Waveform,
 } from "@phosphor-icons/react";
+import { getUploadDownloadUrl } from "../lib/tauriClient";
 import { InjectItemResult, ProgressEvent, ScanItem } from "../types/injector";
 
 interface InjectViewProps {
@@ -378,6 +379,7 @@ export const InjectView: React.FC<InjectViewProps> = ({
               const isSuccess = res.status === "injected";
               const isError = res.status === "error";
               const isUnmatched = res.status === "unmatched";
+              const downloadUrl = isSuccess ? getUploadDownloadUrl(res.file) : null;
 
               return (
                 <div
@@ -420,6 +422,9 @@ export const InjectView: React.FC<InjectViewProps> = ({
                           {meta?.isrc ? ` · ISRC ${meta.isrc}` : ""}
                           {meta?.bpm ? ` · ${meta.bpm} BPM` : ""}
                         </div>
+                        {res.warning && (
+                          <div className="caption-5 text-[#FF9F0A] mt-0.5">{res.warning}</div>
+                        )}
                       </div>
                     </div>
 
@@ -447,6 +452,15 @@ export const InjectView: React.FC<InjectViewProps> = ({
                       >
                         {res.status.replace(/_/g, " ")}
                       </span>
+                      {downloadUrl && (
+                        <a
+                          href={downloadUrl}
+                          download
+                          className="apple-btn-secondary rounded-lg button-xsm"
+                        >
+                          Download copy
+                        </a>
+                      )}
                       {meta && (
                         <button
                           type="button"

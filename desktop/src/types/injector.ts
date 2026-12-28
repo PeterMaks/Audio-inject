@@ -121,6 +121,7 @@ export interface InjectItemResult {
   status: "injected" | "dry_run" | "skipped" | "unmatched" | "error";
   reason?: string;
   error?: string;
+  warning?: string;
   metadata?: TrackMetadata;
   cover_art_url?: string;
   confidence_score?: number;
@@ -139,6 +140,7 @@ export interface ConvertItemResult {
   destination?: string;
   status: "converted" | "dry_run" | "error";
   error?: string;
+  warning?: string;
   injection?: InjectResponse;
 }
 

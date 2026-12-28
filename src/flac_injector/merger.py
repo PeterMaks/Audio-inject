@@ -1,9 +1,39 @@
+import re
 from typing import Any
 
 from rapidfuzz import fuzz
 
 from flac_injector.artwork import verify_artwork_candidate
-from flac_injector.models import TrackMetadata, resolve_album_name
+from flac_injector.models import TrackMetadata, resolve_album_name, split_artists
+
+# Below this title or artist similarity a text search result is a different recording.
+MIN_FIELD_SIMILARITY = 0.6
+MISMATCH_SCORE_CAP = 0.5
+
+# Notes that differ between stores without naming another recording.
+_TITLE_NOTE_RE = re.compile(
+    r"\s*[(\[](?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]"
+    r"|\s*[(\[][^)\]]*\bremaster(?:ed)?\b[^)\]]*[)\]]"
+    r"|\s+-\s+(?:\d{4}\s+)?remaster(?:ed)?\b.*$"
+    r"|\s+(?:feat\.|ft\.|featuring)\s.*$",
+    flags=re.IGNORECASE,
+)
+
+
+def _title_similarity(left: str, right: str) -> float:
+    a = _TITLE_NOTE_RE.sub("", left).strip().lower()
+    b = _TITLE_NOTE_RE.sub("", right).strip().lower()
+    return fuzz.token_sort_ratio(a, b) / 100.0
+
+
+def _artist_similarity(candidate: TrackMetadata, artist: str) -> float:
+    names = [candidate.artist, *candidate.artists]
+    credits = [artist, *split_artists(artist)]
+    return max(
+        fuzz.token_sort_ratio(name.lower(), credit.lower()) / 100.0
+        for name in names
+        for credit in credits
+    )
 
 
 def calculate_confidence(
@@ -22,42 +52,42 @@ def calculate_confidence(
     hint_artist = str(hints.get("artist") or "").strip().lower()
     hint_album = str(hints.get("album") or "").strip().lower()
 
-    if candidate.acoustid_id or candidate.musicbrainz_trackid:
-        base_score = max(0.92, candidate.confidence_score)
+    # Only a lookup by audio, ISRC or link identifies the recording. An ISRC or MusicBrainz ID on
+    # a text search result just describes whatever that search returned.
+    is_direct_match = bool(candidate.acoustid_id) or candidate.matched_by != "search"
+
+    if is_direct_match:
+        by_audio = bool(candidate.acoustid_id) or candidate.matched_by == "fingerprint"
+        base_score = max(0.92 if by_audio else 0.90, candidate.confidence_score)
         # Guard against AcoustID collisions when hints exist.
         if hint_title and hint_artist:
             title_sim = fuzz.token_sort_ratio(candidate.title.lower(), hint_title) / 100.0
             artist_sim = fuzz.token_sort_ratio(candidate.artist.lower(), hint_artist) / 100.0
             if title_sim < 0.15 and artist_sim < 0.15:
                 base_score = 0.20
-    elif candidate.isrc:
-        base_score = max(0.90, candidate.confidence_score)
+    elif hint_title and hint_artist:
+        title_sim = _title_similarity(candidate.title, hint_title)
+        artist_sim = _artist_similarity(candidate, hint_artist)
+        album_sim = (
+            fuzz.token_sort_ratio(candidate.album.lower(), hint_album) / 100.0
+            if hint_album
+            else 0.8
+        )
+        base_score = 0.50 * title_sim + 0.35 * artist_sim + 0.15 * album_sim
+        if min(title_sim, artist_sim) < MIN_FIELD_SIMILARITY:
+            base_score = min(base_score, MISMATCH_SCORE_CAP)
+    elif hint_title:
+        cand_combined = f"{candidate.artist} {candidate.title}".lower()
+        stem_sim = fuzz.token_set_ratio(cand_combined, hint_title) / 100.0
+        title_sim = fuzz.token_sort_ratio(candidate.title.lower(), hint_title) / 100.0
+        base_score = max(stem_sim, title_sim * 0.9)
+    elif hint_artist:
+        artist_sim = fuzz.token_sort_ratio(candidate.artist.lower(), hint_artist) / 100.0
+        base_score = artist_sim * 0.8
     else:
-        hint_title = str(hints.get("title") or "").strip().lower()
-        hint_artist = str(hints.get("artist") or "").strip().lower()
-        hint_album = str(hints.get("album") or "").strip().lower()
-
-        if hint_title and hint_artist:
-            title_sim = fuzz.token_sort_ratio(candidate.title.lower(), hint_title) / 100.0
-            artist_sim = fuzz.token_sort_ratio(candidate.artist.lower(), hint_artist) / 100.0
-            album_sim = (
-                fuzz.token_sort_ratio(candidate.album.lower(), hint_album) / 100.0
-                if hint_album
-                else 0.8
-            )
-            base_score = 0.50 * title_sim + 0.35 * artist_sim + 0.15 * album_sim
-        elif hint_title:
-            cand_combined = f"{candidate.artist} {candidate.title}".lower()
-            stem_sim = fuzz.token_set_ratio(cand_combined, hint_title) / 100.0
-            title_sim = fuzz.token_sort_ratio(candidate.title.lower(), hint_title) / 100.0
-            base_score = max(stem_sim, title_sim * 0.9)
-        elif hint_artist:
-            artist_sim = fuzz.token_sort_ratio(candidate.artist.lower(), hint_artist) / 100.0
-            base_score = artist_sim * 0.8
-        else:
-            base_score = (
-                max(0.75, candidate.confidence_score) if candidate.confidence_score > 0 else 0.50
-            )
+        base_score = (
+            max(0.75, candidate.confidence_score) if candidate.confidence_score > 0 else 0.50
+        )
 
     candidate_dur = hints.get("candidate_duration") or hints.get("duration")
     if candidate_dur and file_duration > 0:
@@ -72,6 +102,28 @@ def calculate_confidence(
             pass
 
     return round(min(1.0, max(0.0, base_score)), 3)
+
+
+def _is_same_recording(left: TrackMetadata, right: TrackMetadata) -> bool:
+    if left.isrc and right.isrc and left.isrc.strip().upper() == right.isrc.strip().upper():
+        return True
+    if left.musicbrainz_trackid and left.musicbrainz_trackid == right.musicbrainz_trackid:
+        return True
+    return (
+        _title_similarity(left.title, right.title) >= MIN_FIELD_SIMILARITY
+        and _artist_similarity(left, right.artist) >= MIN_FIELD_SIMILARITY
+    )
+
+
+def _has_better_artists(merged: TrackMetadata, cand: TrackMetadata) -> bool:
+    if cand.artists_from_source and not merged.artists_from_source:
+        credit = merged.artist.strip().lower()
+        # The provider confirms that this credit is one act, such as "Mumford & Sons".
+        if any(name.lower() == credit for name in cand.artists):
+            return True
+    if merged.artists_from_source and not cand.artists_from_source:
+        return False
+    return len(cand.artists) > len(merged.artists)
 
 
 def aggregate_candidates(
@@ -97,7 +149,13 @@ def aggregate_candidates(
 
     merged = best_candidate.model_copy(deep=True)
 
-    for _, cand in scored_candidates[1:]:
+    related = [
+        cand
+        for score, cand in scored_candidates[1:]
+        if score >= confidence_threshold and _is_same_recording(best_candidate, cand)
+    ]
+
+    for cand in related:
         if merged.album.strip().lower() in ("unknown album", "unknown", "untitled", ""):
             if cand.album and cand.album.strip().lower() not in (
                 "unknown album",
@@ -117,8 +175,10 @@ def aggregate_candidates(
             if cand.artist and cand.artist.strip().lower() not in ("unknown artist", "unknown", ""):
                 merged.artist = cand.artist
                 merged.artists = cand.artists
-        elif cand.artists and len(cand.artists) > len(merged.artists):
+                merged.artists_from_source = cand.artists_from_source
+        elif cand.artists and _has_better_artists(merged, cand):
             merged.artists = cand.artists
+            merged.artists_from_source = cand.artists_from_source
 
         if not merged.isrc and cand.isrc:
             merged.isrc = cand.isrc

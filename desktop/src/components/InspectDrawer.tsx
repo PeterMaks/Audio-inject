@@ -13,7 +13,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { FingerprintResponse, ScanItem } from "../types/injector";
-import { runFingerprint } from "../lib/tauriClient";
+import { getUploadDownloadUrl, runFingerprint } from "../lib/tauriClient";
 
 interface InspectDrawerProps {
   item: ScanItem | null;
@@ -100,6 +100,7 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
     }
   };
 
+  const downloadUrl = item ? getUploadDownloadUrl(item.path) : null;
   const tagEntries = item ? Object.entries(item.existing_tags) : [];
 
   return (
@@ -413,6 +414,15 @@ export const InspectDrawer: React.FC<InspectDrawerProps> = ({
                     } missing`
                   : "All canonical fields verified"}
               </span>
+              {downloadUrl && (
+                <a
+                  href={downloadUrl}
+                  download
+                  className="apple-btn-secondary rounded-xl button-sm px-4 py-2 shrink-0 ml-auto"
+                >
+                  Download copy
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => onInject(item)}

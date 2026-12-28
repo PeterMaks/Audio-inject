@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
     )
 
@@ -43,13 +45,17 @@ class Settings(BaseSettings):
     fpcalc_path: str = Field(default="fpcalc", alias="FPCALC_PATH")
 
 
-def get_settings(env_file: Path | str | None = None) -> Settings:
-    if env_file:
-        return Settings(_env_file=env_file)
+def get_env_file_path() -> Path:
     cwd_env = Path(".env")
     if cwd_env.is_file():
-        return Settings(_env_file=cwd_env)
+        return cwd_env
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / ".env"
     repo_env = Path(__file__).resolve().parents[2] / ".env"
     if repo_env.is_file():
-        return Settings(_env_file=repo_env)
-    return Settings()
+        return repo_env
+    return cwd_env
+
+
+def get_settings(env_file: Path | str | None = None) -> Settings:
+    return Settings(_env_file=env_file or get_env_file_path())

@@ -2,6 +2,7 @@ import io
 from pathlib import Path
 from typing import Any
 
+from mutagen.aiff import AIFF
 from mutagen.flac import FLAC, FLACNoHeaderError
 from mutagen.id3 import ID3
 from mutagen.mp3 import MP3
@@ -34,7 +35,7 @@ def inspect_audio(file_path: Path | str) -> ScanResult:
     elif ext == ".mp3":
         return _inspect_mp3(path)
     elif ext in {".wav", ".wave", ".aiff", ".aif"}:
-        return _inspect_wav(path)
+        return _inspect_uncompressed(path)
     else:
         return _inspect_flac(path)
 
@@ -63,7 +64,7 @@ def _inspect_flac(path: Path) -> ScanResult:
             key_upper = k.upper()
             raw_vals = [str(item).strip() for item in v if str(item).strip()]
             if key_upper == "ARTIST":
-                existing_tags["ARTIST"] = split_artists(raw_vals)
+                existing_tags["ARTIST"] = _read_artists(raw_vals)
             else:
                 existing_tags[key_upper] = raw_vals
 
@@ -99,6 +100,11 @@ def _inspect_flac(path: Path) -> ScanResult:
         is_incomplete=is_incomplete,
         audio_format="flac",
     )
+
+
+def _read_artists(values: list[str]) -> list[str]:
+    # Several stored values are already separated, so only a single credit needs splitting.
+    return values if len(values) > 1 else split_artists(values)
 
 
 def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, Any] | None]:
@@ -177,7 +183,7 @@ def _extract_id3_tags(tags: Any) -> tuple[dict[str, list[str]], bool, dict[str, 
                     existing_tags["TRACKNUMBER"] = [parts[0].strip()]
                     existing_tags["TRACKTOTAL"] = [parts[1].strip()]
                 elif canonical_name == "ARTIST":
-                    existing_tags["ARTIST"] = split_artists(vals)
+                    existing_tags["ARTIST"] = _read_artists(vals)
                 else:
                     existing_tags[canonical_name] = vals
 
@@ -217,11 +223,13 @@ def _inspect_mp3(path: Path) -> ScanResult:
     )
 
 
-def _inspect_wav(path: Path) -> ScanResult:
+def _inspect_uncompressed(path: Path) -> ScanResult:
+    is_aiff = path.suffix.lower() in {".aiff", ".aif"}
+    label = "AIFF" if is_aiff else "WAV"
     try:
-        audio = WAVE(str(path))
+        audio = AIFF(str(path)) if is_aiff else WAVE(str(path))
     except Exception as e:
-        raise AudioScannerError(f"Failed to read WAV audio header from {path}: {e}") from e
+        raise AudioScannerError(f"Failed to read {label} audio header from {path}: {e}") from e
 
     info = audio.info
     duration = float(getattr(info, "length", 0.0))
@@ -244,7 +252,7 @@ def _inspect_wav(path: Path) -> ScanResult:
         has_cover_art=has_cover_art,
         cover_art_info=cover_info,
         is_incomplete=is_incomplete,
-        audio_format="wav",
+        audio_format="aiff" if is_aiff else "wav",
     )
 
 

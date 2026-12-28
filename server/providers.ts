@@ -104,6 +104,13 @@ export async function lookupDeezer(
     const artistName = typeof artistObj?.name === "string" ? artistObj.name : "";
     if (!trackTitle || !artistName) continue;
 
+    const contributors = Array.isArray(trackData.contributors)
+      ? (trackData.contributors as Record<string, unknown>[])
+      : [];
+    const artistNames = [artistName, ...contributors.map((c) => c.name)].filter(
+      (name): name is string => typeof name === "string" && Boolean(name)
+    );
+
     const albumObj = trackData.album as Record<string, unknown> | undefined;
     const albumTitle =
       typeof albumObj?.title === "string" ? albumObj.title : "Unknown Album";
@@ -117,6 +124,7 @@ export async function lookupDeezer(
     results.push({
       title: trackTitle,
       artist: artistName,
+      artists: artistNames,
       album: albumTitle,
       track_number:
         trackData.track_position != null ? String(trackData.track_position) : null,
@@ -243,13 +251,14 @@ export async function lookupSonglink(
       cover_art_height:
         typeof entity.thumbnailHeight === "number" ? entity.thumbnailHeight : null,
       source_provider: "songlink",
+      matched_by: "link",
       confidence_score: 0.9,
     },
   ];
 }
 
-// Offline fallback when external providers return nothing.
-const OFFLINE_FALLBACK_CATALOG: TrackMetadataCandidate[] = [
+// Lets the demo library work without a network connection.
+const DEMO_CATALOG: TrackMetadataCandidate[] = [
   {
     title: "One More Time",
     artist: "Daft Punk",
@@ -269,7 +278,7 @@ const OFFLINE_FALLBACK_CATALOG: TrackMetadataCandidate[] = [
     explicit: false,
     musicbrainz_trackid: "fad84787-8a1e-4b11-94aa-3f81b8e9a9b1",
     musicbrainz_albumid: "aca0f087-1d24-4f63-91bb-7c65a1a94d8c",
-    source_provider: "apple_itunes",
+    source_provider: "demo_catalog",
     confidence_score: 0.94,
   },
   {
@@ -289,7 +298,7 @@ const OFFLINE_FALLBACK_CATALOG: TrackMetadataCandidate[] = [
     label: "Daft Life Ltd. / Virgin",
     bpm: 128,
     explicit: false,
-    source_provider: "apple_itunes",
+    source_provider: "demo_catalog",
     confidence_score: 0.95,
   },
   {
@@ -309,7 +318,7 @@ const OFFLINE_FALLBACK_CATALOG: TrackMetadataCandidate[] = [
     label: "Columbia / Legacy",
     bpm: 126,
     explicit: false,
-    source_provider: "apple_itunes",
+    source_provider: "demo_catalog",
     confidence_score: 0.94,
   },
   {
@@ -329,28 +338,27 @@ const OFFLINE_FALLBACK_CATALOG: TrackMetadataCandidate[] = [
     label: "Kling Klang / Parlophone",
     bpm: 114,
     explicit: false,
-    source_provider: "deezer",
+    source_provider: "demo_catalog",
     confidence_score: 0.93,
   },
 ];
 
-export function lookupOfflineFallback(
+/** Only for the bundled demo files. Real files must never be tagged from this list. */
+export function lookupDemoTrack(
   title: string,
   artist?: string | null
 ): TrackMetadataCandidate[] {
-  const qTitle = title.toLowerCase();
-  const qArtist = (artist || "").toLowerCase();
-  return OFFLINE_FALLBACK_CATALOG.filter(
+  const wantedTitle = title.trim().toLowerCase();
+  const wantedArtist = (artist || "").trim().toLowerCase();
+  return DEMO_CATALOG.filter(
     (entry) =>
-      entry.title.toLowerCase().includes(qTitle) ||
-      qTitle.includes(entry.title.toLowerCase()) ||
-      (qArtist && entry.artist.toLowerCase().includes(qArtist))
+      entry.title.toLowerCase() === wantedTitle && entry.artist.toLowerCase() === wantedArtist
   ).map((e) => ({ ...e, artists: [...(e.artists || [])], genre: [...e.genre] }));
 }
 
 export async function fetchCoverArtBytes(
   coverArtUrl: string
-): Promise<{ bytes: Buffer; mime: string } | null> {
+): Promise<{ bytes: Buffer } | null> {
   const urlsToTry = [coverArtUrl];
   if (coverArtUrl.includes("/3000x3000bb.")) {
     urlsToTry.push(coverArtUrl.replace("/3000x3000bb.", "/1200x1200bb."));
@@ -360,13 +368,19 @@ export async function fetchCoverArtBytes(
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
-      const arr = await res.arrayBuffer();
-      if (arr.byteLength < 512) continue;
-      const mime = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/jpeg";
-      return { bytes: Buffer.from(arr), mime };
+      const bytes = Buffer.from(await res.arrayBuffer());
+      // Some servers answer with an HTML page and status 200, so check the data itself.
+      if (bytes.length < 512 || !detectImageMime(bytes)) continue;
+      return { bytes };
     } catch {
     }
   }
+  return null;
+}
+
+export function detectImageMime(buf: Buffer): string | null {
+  if (buf.length >= 3 && buf.readUIntBE(0, 3) === 0xffd8ff) return "image/jpeg";
+  if (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47) return "image/png";
   return null;
 }
 

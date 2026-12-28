@@ -1,10 +1,17 @@
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from rapidfuzz import fuzz
 
 from flac_injector.models import TrackMetadata
 from flac_injector.providers.base import BaseMetadataProvider
+
+
+def _is_discogs_url(url: str) -> bool:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and (host == "discogs.com" or host.endswith(".discogs.com"))
 
 
 class DiscogsProvider(BaseMetadataProvider):
@@ -31,7 +38,8 @@ class DiscogsProvider(BaseMetadataProvider):
 
     async def fetch_cover_art(self, url: str) -> tuple[bytes, str] | None:
         try:
-            headers = self._get_auth_headers()
+            # Cover URLs from every provider arrive here, so only Discogs may see the token.
+            headers = self._get_auth_headers() if _is_discogs_url(url) else None
             resp = await self.request("GET", url, headers=headers)
             if resp.status_code == 200:
                 mime = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()

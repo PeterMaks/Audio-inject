@@ -12,9 +12,9 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    host: "0.0.0.0",
+    host: process.env.SERVER_HOST || "127.0.0.1",
     port: 3000,
-    allowedHosts: true,
+    allowedHosts: (process.env.ALLOWED_HOSTS || "").split(",").map((h) => h.trim()).filter(Boolean),
     hmr: process.env.DISABLE_HMR !== "true",
     watch: {
       ignored: ["**/src-tauri/**", "**/demo-library/**", "**/uploads/**"],

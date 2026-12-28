@@ -66,9 +66,20 @@ _SPLIT_ARTISTS_RE = re.compile(
     r";\s*|"
     r"\s+/\s+|"
     r"\s*,\s*|"
-    r"\s+(?:feat\.|ft\.|featuring|with|&|\+|vs\.?|[xX])\s+",
+    r"\s+(?:feat\.|ft\.|featuring|with|&(?!\s+(?:sons|co|company|friends|his|her)\b)|\+|vs\.?|[xX])\s+",
     flags=re.IGNORECASE,
 )
+
+
+def _dedupe_names(names: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for name in names:
+        clean = str(name).strip()
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            result.append(clean)
+    return result
 
 
 def split_artists(raw: str | list[str] | None) -> list[str]:
@@ -146,28 +157,16 @@ def resolve_album_name(
     has_valid_title = bool(clean_title) and title_lower not in PLACEHOLDER_TAG_VALUES
     has_valid_album = bool(clean_album) and not is_placeholder and not is_single_marker
 
-    single_detected = (
-        is_single
-        or is_single_marker
-        or album_lower.endswith(" - single")
-        or album_lower.endswith(" (single)")
-        or (is_single_by_tracks and album_lower == title_lower)
-        or (is_placeholder and has_valid_title)
-    )
-
-    if single_detected:
-        target_name = clean_title if has_valid_title else (clean_album if has_valid_album else "")
-        if target_name:
-            if target_name.lower().endswith(" - single") or target_name.lower().endswith(
-                " (single)"
-            ):
-                return target_name
-            return f"{target_name} - Single"
-
     if has_valid_album:
+        already_marked = album_lower.endswith((" - single", " (single)"))
+        is_title_track_single = (is_single or is_single_by_tracks) and album_lower == title_lower
+        if is_title_track_single and not already_marked:
+            return f"{clean_album} - Single"
         return clean_album
 
     if has_valid_title:
+        if title_lower.endswith((" - single", " (single)")):
+            return clean_title
         return f"{clean_title} - Single"
 
     return "Unknown Album"
@@ -207,14 +206,19 @@ class TrackMetadata(BaseModel):
 
     confidence_score: float = Field(default=0.0, ge=0.0, le=1.0)
     source_provider: str = "unknown"
+    # How the candidate was found: "search", "fingerprint", "isrc" or "link".
+    matched_by: str = "search"
+    # True when the provider listed the artists separately instead of as one credit.
+    artists_from_source: bool = False
     extra_tags: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _normalize_artists(self) -> "TrackMetadata":
-        if not self.artists and self.artist:
+        if self.artists:
+            self.artists = _dedupe_names(self.artists)
+            self.artists_from_source = True
+        elif self.artist:
             self.artists = split_artists(self.artist)
-        elif self.artists:
-            self.artists = split_artists(self.artists)
         if self.artists and (
             not self.artist or self.artist.strip().lower() in PLACEHOLDER_TAG_VALUES
         ):

@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import string
 import sys
 from pathlib import Path
@@ -14,6 +15,27 @@ import websockets
 from flac_injector import bridge
 
 logger = logging.getLogger("flac_injector.server")
+
+# Browsers let any website open a WebSocket to localhost, so only local pages and clients that
+# send no Origin header (scripts, native apps) may connect.
+ALLOWED_ORIGINS = [None, re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?")]
+
+SECRET_KEYS = {
+    "ACOUSTID_API_KEY",
+    "SPOTIFY_CLIENT_SECRET",
+    "DISCOGS_TOKEN",
+    "SONGLINK_API_KEY",
+}
+SECRET_MASK = "\u2022" * 8
+# Settings a client may change. Executable paths are left out on purpose.
+WRITABLE_KEYS = SECRET_KEYS | {
+    "SPOTIFY_CLIENT_ID",
+    "MUSICBRAINZ_USER_AGENT",
+    "RATE_LIMIT_DELAY",
+    "COVER_ART_MIN_RESOLUTION",
+    "CONFIDENCE_THRESHOLD",
+    "REQUEST_TIMEOUT",
+}
 
 CONNECTED_CLIENTS: set[Any] = set()
 MAIN_LOOP: asyncio.AbstractEventLoop | None = None
@@ -83,6 +105,18 @@ def _list_filesystem(target_path: str | None = None) -> dict[str, Any]:
     }
 
 
+def _mask_secrets(settings: dict[str, Any]) -> dict[str, Any]:
+    return {k: SECRET_MASK if k in SECRET_KEYS and v else v for k, v in settings.items()}
+
+
+def _writable_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: v
+        for k, v in settings.items()
+        if k in WRITABLE_KEYS and not (k in SECRET_KEYS and v == SECRET_MASK)
+    }
+
+
 async def handle_rpc_action(action: str, params: dict[str, Any]) -> Any:
     if action == "check_system_health":
         return bridge.run_health_check()
@@ -117,19 +151,20 @@ async def handle_rpc_action(action: str, params: dict[str, Any]) -> Any:
         return await bridge.run_convert_command(
             paths=params.get("paths", []),
             output_dir=params.get("outputDir"),
-            inject=bool(params.get("inject", True)),
+            inject_tags=bool(params.get("inject", True)),
             delete_original=bool(params.get("deleteOriginal", False)),
             compression_level=int(params.get("compressionLevel", 8)),
             threshold=float(params.get("threshold", 0.70)),
             dry_run=bool(params.get("dryRun", False)),
+            recursive=bool(params.get("recursive", True)),
         )
 
     if action in ("get_settings", "get_env"):
-        return bridge.get_env_settings()
+        return _mask_secrets(bridge.get_env_settings())
 
     if action in ("save_settings", "set_env"):
         settings = params.get("settings", {})
-        return bridge.save_env_settings(settings)
+        return _mask_secrets(bridge.save_env_settings(_writable_settings(settings)))
 
     if action == "browse_filesystem":
         return _list_filesystem(params.get("path"))
@@ -185,7 +220,7 @@ async def start_server(host: str = "127.0.0.1", port: int = 8765) -> None:
     bridge.set_event_hook(_handle_bridge_event)
 
     logger.info("Starting flac-meta-injector WebSocket server on ws://%s:%d", host, port)
-    async with websockets.serve(connection_handler, host, port):
+    async with websockets.serve(connection_handler, host, port, origins=ALLOWED_ORIGINS):
         await asyncio.Future()
 
 

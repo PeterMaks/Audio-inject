@@ -8,6 +8,11 @@ from flac_injector.providers.base import BaseMetadataProvider
 ACOUSTID_PUBLIC_KEY = "8XaBELgH"  # Public AcoustID key
 
 
+def _quote_lucene(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def score_release(
     rel: dict[str, Any],
     recording_artist: str,
@@ -272,17 +277,15 @@ class MusicBrainzProvider(BaseMetadataProvider):
         artist: str | None = None,
         album: str | None = None,
     ) -> list[TrackMetadata]:
-        query_parts = [f'recording:"{title}"']
-        if artist:
-            query_parts.append(f'artist:"{artist}"')
-        if album:
-            query_parts.append(f'release:"{album}"')
-
-        query = " AND ".join(query_parts)
-        url = f"https://musicbrainz.org/ws/2/recording?query={query}&fmt=json&limit=5"
+        fields = {"recording": title, "artist": artist, "release": album}
+        query = " AND ".join(
+            f"{key}:{_quote_lucene(value)}" for key, value in fields.items() if value
+        )
+        url = "https://musicbrainz.org/ws/2/recording"
+        params = {"query": query, "fmt": "json", "limit": 5}
 
         try:
-            resp = await self.request("GET", url)
+            resp = await self.request("GET", url, params=params)
             if resp.status_code != 200:
                 return []
             data = resp.json()

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { UPLOAD_FOLDER_PREFIX } from "./uploads";
 
 export const PLACEHOLDER_TAG_VALUES = new Set<string>([
   "unknown",
@@ -66,7 +67,7 @@ export const COMPOUND_ARTISTS: string[] = [
 ].sort((a, b) => b.length - a.length);
 
 const SPLIT_ARTISTS_RE =
-  /;\s*|\s+\/\s+|\s*,\s*|\s+(?:feat\.|ft\.|featuring|with|&|\+|vs\.?|[xX])\s+/i;
+  /;\s*|\s+\/\s+|\s*,\s*|\s+(?:feat\.|ft\.|featuring|with|&(?!\s+(?:sons|co|company|friends|his|her)\b)|\+|vs\.?|[xX])\s+/i;
 
 const GENERIC_DIRS = new Set<string>([
   "fixtures",
@@ -126,6 +127,10 @@ export interface TrackMetadataCandidate {
   cover_art_height?: number | null;
   confidence_score: number;
   source_provider: string;
+  /** "link" when the user pointed at this exact track, otherwise a text search result. */
+  matched_by?: "search" | "link";
+  /** True when the provider listed the artists separately instead of as one credit. */
+  artists_from_source?: boolean;
   duration_seconds?: number | null;
   extra_tags?: Record<string, string>;
   vorbis_comments?: Record<string, string[]>;
@@ -134,6 +139,23 @@ export interface TrackMetadataCandidate {
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function dedupeNames(names: string[]): string[] {
+  const seen = new Set<string>();
+  return names
+    .map((name) => String(name).trim())
+    .filter((name) => {
+      const lower = name.toLowerCase();
+      if (!name || seen.has(lower)) return false;
+      seen.add(lower);
+      return true;
+    });
+}
+
+/** Several stored values are already separated, so only a single credit needs splitting. */
+export function readArtistValues(values: string[]): string[] {
+  return values.length > 1 ? dedupeNames(values) : splitArtists(values);
 }
 
 export function splitArtists(raw: string | string[] | null | undefined): string[] {
@@ -228,27 +250,17 @@ export function resolveAlbumName(
   const hasValidTitle = Boolean(cleanTitle) && !PLACEHOLDER_TAG_VALUES.has(titleLower);
   const hasValidAlbum = Boolean(cleanAlbum) && !isPlaceholder && !isSingleMarker;
 
-  const singleDetected =
-    isSingle ||
-    isSingleMarker ||
-    albumLower.endsWith(" - single") ||
-    albumLower.endsWith(" (single)") ||
-    (isSingleByTracks && albumLower === titleLower) ||
-    (isPlaceholder && hasValidTitle);
+  const isMarkedSingle = (name: string) => name.endsWith(" - single") || name.endsWith(" (single)");
 
-  if (singleDetected) {
-    const targetName = hasValidTitle ? cleanTitle : hasValidAlbum ? cleanAlbum : "";
-    if (targetName) {
-      const targetLower = targetName.toLowerCase();
-      if (targetLower.endsWith(" - single") || targetLower.endsWith(" (single)")) {
-        return targetName;
-      }
-      return `${targetName} - Single`;
-    }
+  if (hasValidAlbum) {
+    const isTitleTrackSingle = (isSingle || isSingleByTracks) && albumLower === titleLower;
+    return isTitleTrackSingle && !isMarkedSingle(albumLower)
+      ? `${cleanAlbum} - Single`
+      : cleanAlbum;
   }
-
-  if (hasValidAlbum) return cleanAlbum;
-  if (hasValidTitle) return `${cleanTitle} - Single`;
+  if (hasValidTitle) {
+    return isMarkedSingle(titleLower) ? cleanTitle : `${cleanTitle} - Single`;
+  }
   return "Unknown Album";
 }
 
@@ -266,7 +278,11 @@ function inferAlbumFromParent(filePath: string, result: FilenameHints): void {
     return;
   }
 
-  if (!parentName || GENERIC_DIRS.has(parentName.toLowerCase())) {
+  if (
+    !parentName ||
+    GENERIC_DIRS.has(parentName.toLowerCase()) ||
+    parentName.startsWith(UPLOAD_FOLDER_PREFIX)
+  ) {
     return;
   }
 
@@ -423,6 +439,50 @@ export function detectMissingFields(existingTags: Record<string, string[]>): str
   return missing.sort();
 }
 
+// Below this title or artist similarity a text search result is a different recording.
+const MIN_FIELD_SIMILARITY = 0.6;
+const MISMATCH_SCORE_CAP = 0.5;
+
+// Notes that differ between stores without naming another recording.
+const TITLE_NOTE_RE =
+  /\s*[([](?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]|\s*[([][^)\]]*\bremaster(?:ed)?\b[^)\]]*[)\]]|\s+-\s+(?:\d{4}\s+)?remaster(?:ed)?\b.*$|\s+(?:feat\.|ft\.|featuring)\s.*$/gi;
+
+function titleSimilarity(left: string, right: string): number {
+  const clean = (title: string) => title.replace(TITLE_NOTE_RE, "").trim();
+  return tokenSortRatio(clean(left), clean(right)) / 100.0;
+}
+
+function artistSimilarity(candidate: TrackMetadataCandidate, artist: string): number {
+  const names = [candidate.artist, ...(candidate.artists || [])];
+  const credits = [artist, ...splitArtists(artist)];
+  return Math.max(
+    ...names.flatMap((name) => credits.map((credit) => tokenSortRatio(name, credit) / 100.0))
+  );
+}
+
+function isSameRecording(left: TrackMetadataCandidate, right: TrackMetadataCandidate): boolean {
+  if (left.isrc && right.isrc && left.isrc.toUpperCase() === right.isrc.toUpperCase()) return true;
+  if (left.musicbrainz_trackid && left.musicbrainz_trackid === right.musicbrainz_trackid) {
+    return true;
+  }
+  return (
+    titleSimilarity(left.title, right.title) >= MIN_FIELD_SIMILARITY &&
+    artistSimilarity(left, right.artist) >= MIN_FIELD_SIMILARITY
+  );
+}
+
+function hasBetterArtists(merged: TrackMetadataCandidate, cand: TrackMetadataCandidate): boolean {
+  const current = merged.artists || [];
+  const proposed = cand.artists || [];
+  if (cand.artists_from_source && !merged.artists_from_source) {
+    const credit = merged.artist.trim().toLowerCase();
+    // The provider confirms that this credit is one act, such as "Mumford & Sons".
+    if (proposed.some((name) => name.toLowerCase() === credit)) return true;
+  }
+  if (merged.artists_from_source && !cand.artists_from_source) return false;
+  return proposed.length > current.length;
+}
+
 export function calculateConfidence(
   candidate: TrackMetadataCandidate,
   fileDuration: number,
@@ -439,8 +499,10 @@ export function calculateConfidence(
 
   let baseScore: number;
 
-  if (candidate.acoustid_id || candidate.musicbrainz_trackid) {
-    baseScore = Math.max(0.92, candidate.confidence_score || 0);
+  // An ISRC or MusicBrainz ID on a text search result only describes what that search returned,
+  // so it says nothing about whether the result matches this file.
+  if (candidate.matched_by === "link") {
+    baseScore = Math.max(0.9, candidate.confidence_score || 0);
     if (hintTitle && hintArtist) {
       const titleSim = tokenSortRatio(candidate.title, hintTitle) / 100.0;
       const artistSim = tokenSortRatio(candidate.artist, hintArtist) / 100.0;
@@ -448,20 +510,14 @@ export function calculateConfidence(
         baseScore = 0.2;
       }
     }
-  } else if (candidate.isrc) {
-    baseScore = Math.max(0.9, candidate.confidence_score || 0);
-    if (hintTitle && hintArtist) {
-      const titleSim = tokenSortRatio(candidate.title, hintTitle) / 100.0;
-      const artistSim = tokenSortRatio(candidate.artist, hintArtist) / 100.0;
-      if (titleSim < 0.2 && artistSim < 0.2) {
-        baseScore = 0.25;
-      }
-    }
   } else if (hintTitle && hintArtist) {
-    const titleSim = tokenSortRatio(candidate.title, hintTitle) / 100.0;
-    const artistSim = tokenSortRatio(candidate.artist, hintArtist) / 100.0;
+    const titleSim = titleSimilarity(candidate.title, hintTitle);
+    const artistSim = artistSimilarity(candidate, hintArtist);
     const albumSim = hintAlbum ? tokenSortRatio(candidate.album, hintAlbum) / 100.0 : 0.8;
     baseScore = 0.5 * titleSim + 0.35 * artistSim + 0.15 * albumSim;
+    if (Math.min(titleSim, artistSim) < MIN_FIELD_SIMILARITY) {
+      baseScore = Math.min(baseScore, MISMATCH_SCORE_CAP);
+    }
   } else if (hintTitle) {
     const candCombined = `${candidate.artist} ${candidate.title}`;
     const stemSim = tokenSetRatio(candCombined, hintTitle) / 100.0;
@@ -510,13 +566,14 @@ export function aggregateCandidates(
 
   const scored = candidates
     .map((cand) => {
-      const normalizedArtists =
-        cand.artists && cand.artists.length > 0
-          ? splitArtists(cand.artists)
-          : splitArtists(cand.artist);
+      const fromSource = Boolean(cand.artists && cand.artists.length > 0);
+      const normalizedArtists = fromSource
+        ? dedupeNames(cand.artists || [])
+        : splitArtists(cand.artist);
       const copy: TrackMetadataCandidate = {
         ...cand,
         artists: normalizedArtists,
+        artists_from_source: fromSource,
         genre: [...(cand.genre || [])],
         extra_tags: { ...(cand.extra_tags || {}) },
       };
@@ -538,7 +595,11 @@ export function aggregateCandidates(
     extra_tags: { ...(best.cand.extra_tags || {}) },
   };
 
-  for (const { cand } of scored.slice(1)) {
+  const related = scored
+    .slice(1)
+    .filter(({ score, cand }) => score >= confidenceThreshold && isSameRecording(best.cand, cand));
+
+  for (const { cand } of related) {
     const mergedAlbumLower = merged.album.trim().toLowerCase();
     if (["unknown album", "unknown", "untitled", ""].includes(mergedAlbumLower)) {
       if (
@@ -560,9 +621,11 @@ export function aggregateCandidates(
       if (cand.artist && !["unknown artist", "unknown", ""].includes(cand.artist.trim().toLowerCase())) {
         merged.artist = cand.artist;
         merged.artists = cand.artists;
+        merged.artists_from_source = cand.artists_from_source;
       }
-    } else if (cand.artists && merged.artists && cand.artists.length > merged.artists.length) {
+    } else if (hasBetterArtists(merged, cand)) {
       merged.artists = cand.artists;
+      merged.artists_from_source = cand.artists_from_source;
     }
 
     if (!merged.isrc && cand.isrc) merged.isrc = cand.isrc;
